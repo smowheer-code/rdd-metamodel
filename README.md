@@ -4,4 +4,4 @@ This repository develops a practical, language-neutral metamodel and set of prac
 
 The RDD artifacts for this repository are maintained in [`.rdd/`](.rdd/README.md). They are the source of truth for the model being developed here; this README is the project introduction.
 
-The initial direction is captured by [goal G-0001](.rdd/goals/G-0001-rdd-model.md), its [requirements](.rdd/README.md#requirements), and [ADR-0001](.rdd/adrs/ADR-0001-artifact-layout.md), which records the artifact layout.
+The initial direction is captured by [goal G-0001](.rdd/goals/G-0001-rdd-model.md), its [requirements](.rdd/README.md#requirements), and [ADR-0001](.rdd/adrs/ADR-0001-artifact-layout.md), which records the artifact layout. A further goal is to create a [practical RDD tutorial](.rdd/goals/G-0002-rdd-tutorial.md).
