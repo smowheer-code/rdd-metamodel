@@ -2,6 +2,13 @@
 
 Create a clear, practical tutorial that helps readers understand Requirements-Driven Development and learn how to apply it to their own projects.
 
+## Related RDD requirements
+
+- [REQ-0002: Core artifact definitions](../requirements/REQ-0002-core-artifacts.md)
+- [REQ-0004: Structural validation](../requirements/REQ-0004-structural-validation.md)
+- [REQ-0005: Semantic validation](../requirements/REQ-0005-semantic-validation.md)
+- [REQ-0006: RDD-aware semantic review skill](../requirements/REQ-0006-semantic-review-skill.md)
+
 ## Requirements
 
 - Target developers who are new to RDD and guide them through applying it to a small project from intent through implementation and review.

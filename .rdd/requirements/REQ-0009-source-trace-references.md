@@ -1,0 +1,19 @@
+# REQ-0009: Source and test trace references
+
+Source and test comments or docstrings may declare a trace to a requirement using the marker `RDD: REQ-0001`, replacing the example ID with the referenced requirement's stable ID.
+
+The structural checker shall scan UTF-8 text files outside `.rdd/` for these markers and verify that each declared marker refers to an existing requirement. It shall not require every requirement to have a source or test marker; a requirement may instead have a verification record that explains why it is unverified, as specified by [REQ-0008](REQ-0008-verification-records.md).
+
+These markers establish traceability only. They do not prove that the linked implementation or test satisfies the requirement.
+
+## Goal
+
+[G-0003: Provide a practical RDD structural checker](../goals/G-0003-structural-checker.md)
+
+## Related requirement
+
+[REQ-0003: Traceability without duplication](REQ-0003-traceability.md)
+
+## Verification
+
+[Source marker validation and tests](../../src/lib.rs)

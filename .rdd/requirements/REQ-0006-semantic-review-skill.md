@@ -11,3 +11,7 @@ The skill shall ground findings in inspectable evidence, identify uncertainty an
 ## Related requirement
 
 [REQ-0005: Semantic validation](REQ-0005-semantic-validation.md)
+
+## Verification
+
+Unverified: The skill exists, but no review has assessed whether it meets this requirement.

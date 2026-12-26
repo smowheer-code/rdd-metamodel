@@ -6,6 +6,18 @@ The RDD artifacts for this repository are maintained in [`.rdd/`](.rdd/README.md
 
 The initial direction is captured by [goal G-0001](.rdd/goals/G-0001-rdd-model.md), its [requirements](.rdd/README.md#requirements), and [ADR-0001](.rdd/adrs/ADR-0001-artifact-layout.md), which records the artifact layout. A further goal is to create a [practical RDD tutorial](.rdd/goals/G-0002-rdd-tutorial.md). The repository also includes an [RDD semantic check skill](.github/skills/rdd-semantic-check/SKILL.md).
 
+The repository includes a [structural checker](.rdd/goals/G-0003-structural-checker.md) to validate artifact structure and trace links deterministically, complementary to semantic review.
+
+## Structural checker
+
+Run the checker from this repository with:
+
+```sh
+cargo run -- .
+```
+
+Pass another project root to validate a different repository. The command exits nonzero when it finds structural errors and is suitable for local use or CI.
+
 ## Tutorial
 
 Start with the [practical RDD tutorial](docs/rdd-tutorial.md) for an end-to-end, language-neutral walkthrough using the repository's `.rdd/` conventions.
