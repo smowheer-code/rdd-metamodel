@@ -14,10 +14,15 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 - [REQ-0003: Traceability without duplication](requirements/REQ-0003-traceability.md)
 - [REQ-0004: Structural validation](requirements/REQ-0004-structural-validation.md)
 - [REQ-0005: Semantic validation](requirements/REQ-0005-semantic-validation.md)
+- [REQ-0006: RDD-aware semantic review skill](requirements/REQ-0006-semantic-review-skill.md)
 
 ## ADRs
 
 - [ADR-0001: Store RDD artifacts in `.rdd/`](adrs/ADR-0001-artifact-layout.md)
+
+## Tooling
+
+- [RDD semantic check skill](../.github/skills/rdd-semantic-check/SKILL.md)
 
 ## Conventions
 

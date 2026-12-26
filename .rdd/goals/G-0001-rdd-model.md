@@ -9,3 +9,4 @@ Define a practical, language-neutral model and set of practices for Requirements
 - [REQ-0003: Traceability without duplication](../requirements/REQ-0003-traceability.md)
 - [REQ-0004: Structural validation](../requirements/REQ-0004-structural-validation.md)
 - [REQ-0005: Semantic validation](../requirements/REQ-0005-semantic-validation.md)
+- [REQ-0006: RDD-aware semantic review skill](../requirements/REQ-0006-semantic-review-skill.md)
