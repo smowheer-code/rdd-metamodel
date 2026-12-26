@@ -14,4 +14,4 @@ The skill shall ground findings in inspectable evidence, identify uncertainty an
 
 ## Verification
 
-Unverified: The skill exists, but no review has assessed whether it meets this requirement.
+[Semantic review skill implementation](../../.github/skills/rdd-semantic-check/SKILL.md)

@@ -248,8 +248,8 @@ fn is_markdown_file(path: &Path) -> bool {
     path.extension() == Some(OsStr::new("md"))
 }
 
-fn is_non_markdown_file(path: &Path) -> bool {
-    !is_markdown_file(path)
+fn is_text_file_candidate(_path: &Path) -> bool {
+    true
 }
 
 fn collect_files(
@@ -664,7 +664,7 @@ fn validate_source_references(
     requirement_ids: &HashSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> io::Result<()> {
-    for path in collect_files(root, is_non_markdown_file, true)? {
+    for path in collect_files(root, is_text_file_candidate, true)? {
         let bytes = fs::read(&path)?;
         if bytes.contains(&0) {
             continue;
@@ -812,6 +812,25 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.message.contains("stable requirement ID format"))
         );
+    }
+
+    #[test]
+    fn reports_unknown_trace_markers_in_markdown_files() {
+        let fixture = Fixture::new();
+        fs::create_dir_all(fixture.root.join("docs")).unwrap();
+        fs::write(
+            fixture.root.join("docs/trace.md"),
+            format!("// {}: REQ-9999\n", "RDD"),
+        )
+        .unwrap();
+
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("unknown requirement REQ-9999")
+                && diagnostic.path.ends_with("docs/trace.md")
+        }));
     }
 
     #[test]

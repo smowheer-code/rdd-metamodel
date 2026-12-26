@@ -8,7 +8,9 @@ The RDD model shall define:
 
 ## Verification
 
-Unverified: No review has been recorded confirming that the repository's artifact definitions cover the agreed core model.
+[Artifact index](../../README.md)
+[Goal artifact](../goals/G-0001-rdd-model.md)
+[ADR artifact](../adrs/ADR-0001-artifact-layout.md)
 
 ## Goal
 

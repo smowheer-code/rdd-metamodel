@@ -8,4 +8,5 @@ The RDD core model shall be independent of any programming language. Language-sp
 
 ## Verification
 
-Unverified: No semantic review has been recorded confirming that the RDD core remains language-neutral.
+[Language-neutral tutorial conventions](../../docs/rdd-tutorial.md)
+[Rust-specific checker ADR](../adrs/ADR-0002-rust-structural-checker.md)
