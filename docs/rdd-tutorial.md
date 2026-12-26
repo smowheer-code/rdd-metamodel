@@ -148,14 +148,16 @@ Plan and implement the change using the requirements as the basis for the work. 
 
 At a behavior level, the save path accepts a URL and optional title, associates the item with the user who saved it, and persists it. The list path retrieves only items belonging to the requesting user. The owner comes from the application's trusted user identity, not from an unverified value supplied with a request. This describes what the example must do without prescribing how a particular stack implements it.
 
-Before or during implementation, identify the evidence that will demonstrate each requirement. For example:
+Make the trace from requirement to implementation responsibility and verification explicit:
 
-| Requirement | Example evidence |
-| --- | --- |
-| REQ-0001 | A test showing user A saves an item with a URL and optional title, then retrieves it from their list |
-| REQ-0002 | A test showing user B cannot see user A's item, while user A can still retrieve it |
+| Requirement | Implementation responsibility | Verification evidence to create |
+| --- | --- | --- |
+| REQ-0001 | Save the supplied URL and optional title for the authenticated user; list that user's saved items | A test saves an item as user A, then confirms user A can retrieve its URL and title |
+| REQ-0002 | Derive the owner from trusted identity and restrict list results to that owner | A test confirms user B cannot retrieve user A's item, while user A still can |
 
-These examples identify the behavior to verify, not a required testing framework. An implementation can satisfy the happy path and still fail a constraint such as privacy. Include relevant failure and boundary cases in the project's test approach.
+The ADR selects the application's existing datastore and an owner association; the implementation responsibility must preserve that choice and enforce ownership when listing. These are behavior-level implementation contracts and test cases, not executable code or reports of tests that have actually run. In a real project, create and run the tests (and link them from each requirement's `## Verification` section) before claiming the implementation is verified. No testing framework or programming language is prescribed here.
+
+An implementation can satisfy the happy path and still fail a constraint such as privacy. Add relevant failure and boundary cases—such as invalid URLs and duplicate saves—to the project's test approach when their expected behavior has been agreed.
 
 **AI collaboration:** Give an assistant the relevant goal, requirements, ADR, and project context before asking it to plan or implement. Ask it to identify which requirement each proposed change addresses and what evidence should be added. Review the code and evidence yourself; an assistant's claim that a requirement is satisfied is not proof.
 

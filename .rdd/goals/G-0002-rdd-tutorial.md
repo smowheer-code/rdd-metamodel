@@ -20,6 +20,6 @@ Create a clear, practical tutorial that helps readers understand Requirements-Dr
 ## Acceptance criteria
 
 - A reader can identify which artifact to create, what belongs in it, and how to link it to related artifacts.
-- The example shows a change flowing from a goal through requirements and an ADR to implementation, with evidence that the implementation satisfies the requirements.
+- The example shows a change flowing from a goal through requirements and an ADR to implementation responsibilities, and identifies concrete tests or other evidence that would verify those responsibilities. Do not imply that illustrative evidence has been executed.
 - The tutorial distinguishes deterministic structural checks from AI-assisted semantic assessment and does not present either as a substitute for the other.
 - The tutorial can be followed without a specific programming language, repository platform, or AI product.

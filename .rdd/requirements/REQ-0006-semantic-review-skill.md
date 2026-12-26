@@ -14,4 +14,4 @@ The skill shall ground findings in inspectable evidence, identify uncertainty an
 
 ## Verification
 
-[Semantic review skill implementation](../../.github/skills/rdd-semantic-check/SKILL.md)
+[Recorded semantic review and limitations](../../docs/rdd-semantic-review.md)

@@ -6,8 +6,7 @@ Semantic assessment is complementary to deterministic structural validation; it 
 
 ## Verification
 
-[Semantic review skill](../../.github/skills/rdd-semantic-check/SKILL.md)
-[Tutorial semantic-validation guidance](../../docs/rdd-tutorial.md)
+[Recorded semantic review](../../docs/rdd-semantic-review.md)
 
 ## Goal
 
