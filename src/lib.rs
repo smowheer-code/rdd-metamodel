@@ -859,9 +859,7 @@ mod tests {
 
         let diagnostics = validate(&fixture.root).unwrap();
         assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic
-                .message
-                .contains("unknown requirement REQ-9999")
+            diagnostic.message.contains("unknown requirement REQ-9999")
                 && diagnostic.path.ends_with("docs/trace.md")
         }));
     }
