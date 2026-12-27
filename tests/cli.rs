@@ -74,3 +74,11 @@ fn exits_nonzero_for_structural_errors() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown requirement REQ-9999"));
 }
+
+#[test]
+fn rejects_extra_arguments_after_help() {
+    let output = checker().args(["--help", "unexpected"]).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Usage:"));
+}

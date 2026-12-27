@@ -6,7 +6,9 @@ The tool shall:
 
 - Check that artifact IDs are unique and use the expected `G`, `REQ`, or `ADR` prefix for their artifact directory.
 - Require each goal to link to at least one requirement and each requirement to link to at least one goal.
+- Require every goal-requirement link to be reciprocal, so both artifacts agree on the specific relationship.
 - Check that local Markdown link targets resolve.
+- Check that Markdown heading fragments resolve and that an artifact ID shown as a link label matches the linked artifact.
 - Check requirement verification records as specified by [REQ-0008](REQ-0008-verification-records.md).
 - Check declared source and test trace references as specified by [REQ-0009](REQ-0009-source-trace-references.md).
 - Report actionable diagnostics with the relevant file and line or artifact context.

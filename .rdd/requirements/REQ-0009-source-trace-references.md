@@ -2,7 +2,7 @@
 
 Source and test comments or docstrings may declare a trace to a requirement using the marker `RDD: REQ-0001`, replacing the example ID with the referenced requirement's stable ID.
 
-The structural checker shall scan UTF-8 text files outside `.rdd/` for these markers and verify that each declared marker refers to an existing requirement. It shall not require every requirement to have a source or test marker; a requirement may instead have a verification record that explains why it is unverified, as specified by [REQ-0008](REQ-0008-verification-records.md).
+The structural checker shall scan UTF-8 text files outside `.rdd/` for these markers and verify that each declared marker refers to an existing requirement. To avoid interpreting prose, URLs, or string literals as declarations, a marker is recognized only on a comment line whose prefix begins with `//`, `#`, `--`, `/*`, `*`, `<!--`, `;`, or `*>`. It shall not require every requirement to have a source or test marker; a requirement may instead have a verification record that explains why it is unverified, as specified by [REQ-0008](REQ-0008-verification-records.md).
 
 These markers establish traceability only. They do not prove that the linked implementation or test satisfies the requirement.
 

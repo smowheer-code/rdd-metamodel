@@ -12,6 +12,10 @@ fn main() -> ExitCode {
     };
 
     if first == "--help" || first == "-h" {
+        if args.next().is_some() {
+            eprintln!("Usage: rdd-checker [PROJECT_ROOT]");
+            return ExitCode::from(2);
+        }
         println!("Usage: rdd-checker [PROJECT_ROOT]");
         return ExitCode::SUCCESS;
     }

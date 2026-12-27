@@ -46,6 +46,8 @@ struct Artifact {
 #[derive(Clone, Debug)]
 struct MarkdownLink {
     destination: String,
+    label: String,
+    line: usize,
     offset: usize,
     relative: bool,
     target: Option<PathBuf>,
@@ -105,13 +107,22 @@ pub fn validate(root: &Path) -> io::Result<Vec<Diagnostic>> {
         let links = parse_markdown_links(&contents);
         let resolved_links = links
             .into_iter()
-            .map(|(destination, line, offset)| {
-                resolve_link(&root, &path, destination, line, offset, &mut diagnostics)
+            .map(|(destination, label, line, offset)| {
+                resolve_link(
+                    &root,
+                    &path,
+                    destination,
+                    label,
+                    line,
+                    offset,
+                    &mut diagnostics,
+                )
             })
             .collect::<io::Result<Vec<_>>>()?;
         links_by_file.insert(path, resolved_links);
     }
 
+    validate_artifact_link_labels(&artifacts, &links_by_file, &mut diagnostics);
     validate_required_relationships(
         &artifacts,
         &artifacts_by_path,
@@ -297,23 +308,33 @@ fn collect_files_in(
     Ok(())
 }
 
-fn parse_markdown_links(contents: &str) -> Vec<(String, usize, usize)> {
+fn parse_markdown_links(contents: &str) -> Vec<(String, String, usize, usize)> {
     let parser = Parser::new(contents).into_offset_iter();
     let mut links = Vec::new();
+    let mut current_link: Option<(String, String, usize, usize)> = None;
     for (event, range) in parser {
-        let destination = match event {
+        match event {
             Event::Start(Tag::Link { dest_url, .. })
-            | Event::Start(Tag::Image { dest_url, .. }) => Some(dest_url.into_string()),
-            _ => None,
-        };
-        if let Some(destination) = destination {
-            let offset = range.start;
-            let line = contents[..offset]
-                .bytes()
-                .filter(|byte| *byte == b'\n')
-                .count()
-                + 1;
-            links.push((destination, line, offset));
+            | Event::Start(Tag::Image { dest_url, .. }) => {
+                let offset = range.start;
+                let line = contents[..offset]
+                    .bytes()
+                    .filter(|byte| *byte == b'\n')
+                    .count()
+                    + 1;
+                current_link = Some((dest_url.into_string(), String::new(), line, offset));
+            }
+            Event::Text(text) | Event::Code(text) => {
+                if let Some((_, label, _, _)) = &mut current_link {
+                    label.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::Link) | Event::End(TagEnd::Image) => {
+                if let Some(link) = current_link.take() {
+                    links.push(link);
+                }
+            }
+            _ => {}
         }
     }
     links
@@ -323,6 +344,7 @@ fn resolve_link(
     root: &Path,
     source: &Path,
     destination: String,
+    label: String,
     line: usize,
     offset: usize,
     diagnostics: &mut Vec<Diagnostic>,
@@ -331,6 +353,8 @@ fn resolve_link(
     if !is_local_link(&destination) {
         return Ok(MarkdownLink {
             destination,
+            label,
+            line,
             offset,
             relative,
             target: None,
@@ -352,7 +376,22 @@ fn resolve_link(
     };
 
     let target = match fs::canonicalize(&candidate) {
-        Ok(path) if path.starts_with(root) => Some(path),
+        Ok(path) if path.starts_with(root) => {
+            if let Some(fragment) = markdown_fragment(&destination)
+                && path.extension() == Some(OsStr::new("md"))
+            {
+                let contents = fs::read_to_string(&path)?;
+                let anchors = markdown_heading_anchors(&contents);
+                if !anchors.contains(&percent_decode(fragment)) {
+                    diagnostics.push(Diagnostic::new(
+                        source,
+                        Some(line),
+                        format!("Markdown heading fragment does not exist: {destination}"),
+                    ));
+                }
+            }
+            Some(path)
+        }
         Ok(_) => {
             diagnostics.push(Diagnostic::new(
                 source,
@@ -379,10 +418,65 @@ fn resolve_link(
 
     Ok(MarkdownLink {
         destination,
+        label,
+        line,
         offset,
         relative,
         target,
     })
+}
+
+fn markdown_fragment(destination: &str) -> Option<&str> {
+    destination
+        .split_once('#')
+        .map(|(_, fragment)| fragment.split('?').next().unwrap_or(fragment))
+        .filter(|fragment| !fragment.is_empty())
+}
+
+fn markdown_heading_anchors(contents: &str) -> HashSet<String> {
+    let mut anchors = HashSet::new();
+    let mut heading: Option<String> = None;
+    for (event, _) in Parser::new(contents).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Heading { .. }) => heading = Some(String::new()),
+            Event::Text(text) | Event::Code(text) => {
+                if let Some(heading) = &mut heading {
+                    heading.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                if let Some(heading) = heading.take() {
+                    let base = heading_slug(&heading);
+                    let mut slug = base.clone();
+                    let mut suffix = 1;
+                    while anchors.contains(&slug) {
+                        slug = format!("{base}-{suffix}");
+                        suffix += 1;
+                    }
+                    anchors.insert(slug);
+                }
+            }
+            _ => {}
+        }
+    }
+    anchors
+}
+
+fn heading_slug(heading: &str) -> String {
+    let mut slug = String::new();
+    let mut pending_separator = false;
+    for character in heading.chars().flat_map(char::to_lowercase) {
+        if character.is_alphanumeric() || matches!(character, '_' | '-') {
+            if pending_separator && !slug.is_empty() && !slug.ends_with('-') {
+                slug.push('-');
+            }
+            pending_separator = false;
+            slug.push(character);
+        } else if character.is_whitespace() {
+            pending_separator = true;
+        }
+    }
+    slug
 }
 
 fn is_local_link(destination: &str) -> bool {
@@ -447,18 +541,45 @@ fn validate_required_relationships(
     links_by_file: &HashMap<PathBuf, Vec<MarkdownLink>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    let ids_by_path: HashMap<_, _> = artifacts
+        .iter()
+        .map(|artifact| (artifact.path.as_path(), artifact.id.as_str()))
+        .collect();
     for artifact in artifacts {
         let expected_kind = match artifact.kind {
             ArtifactKind::Goal => ArtifactKind::Requirement,
             ArtifactKind::Requirement => ArtifactKind::Goal,
             ArtifactKind::Adr => continue,
         };
-        let has_required_link = links_by_file
-            .get(&artifact.path)
-            .into_iter()
-            .flatten()
-            .filter_map(|link| link.target.as_ref())
-            .any(|target| artifacts_by_path.get(target) == Some(&expected_kind));
+        let links = links_by_file.get(&artifact.path).into_iter().flatten();
+        let mut has_required_link = false;
+        for link in links {
+            let Some(target) = link.target.as_ref() else {
+                continue;
+            };
+            if artifacts_by_path.get(target) != Some(&expected_kind) {
+                continue;
+            }
+            has_required_link = true;
+            let reciprocal = links_by_file
+                .get(target)
+                .into_iter()
+                .flatten()
+                .any(|back_link| back_link.target.as_ref() == Some(&artifact.path));
+            if !reciprocal {
+                let target_id = ids_by_path
+                    .get(target.as_path())
+                    .unwrap_or(&"unknown artifact");
+                diagnostics.push(Diagnostic::new(
+                    &artifact.path,
+                    Some(link.line),
+                    format!(
+                        "link to {target_id} is not reciprocal; the target must link back to {}",
+                        artifact.id
+                    ),
+                ));
+            }
+        }
 
         if !has_required_link {
             let relation = match artifact.kind {
@@ -471,6 +592,45 @@ fn validate_required_relationships(
                 None,
                 format!("{} must link to {relation}", artifact.id),
             ));
+        }
+    }
+}
+
+fn validate_artifact_link_labels(
+    artifacts: &[Artifact],
+    links_by_file: &HashMap<PathBuf, Vec<MarkdownLink>>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let ids_by_path: HashMap<_, _> = artifacts
+        .iter()
+        .map(|artifact| (artifact.path.as_path(), artifact.id.as_str()))
+        .collect();
+    for (source, links) in links_by_file {
+        for link in links {
+            let Some(target) = link.target.as_deref() else {
+                continue;
+            };
+            let Some(target_id) = ids_by_path.get(target) else {
+                continue;
+            };
+            let Some(label_id) = link
+                .label
+                .split(|character: char| !character.is_ascii_alphanumeric() && character != '-')
+                .find(|token| {
+                    token.starts_with("G-")
+                        || token.starts_with("REQ-")
+                        || token.starts_with("ADR-")
+                })
+            else {
+                continue;
+            };
+            if label_id != *target_id {
+                diagnostics.push(Diagnostic::new(
+                    source,
+                    Some(link.line),
+                    format!("artifact link ID {label_id} does not match target {target_id}"),
+                ));
+            }
         }
     }
 }
@@ -705,10 +865,53 @@ fn validate_source_references(
         let Ok(contents) = String::from_utf8(bytes) else {
             continue;
         };
+        let is_markdown = path.extension() == Some(OsStr::new("md"));
+        let mut markdown_fence: Option<(u8, usize)> = None;
         for (line_index, line) in contents.lines().enumerate() {
+            if is_markdown {
+                let leading_spaces = line.bytes().take_while(|byte| *byte == b' ').count();
+                let fence = line.as_bytes().get(leading_spaces..).and_then(|bytes| {
+                    let character = *bytes.first()?;
+                    if !matches!(character, b'`' | b'~') {
+                        return None;
+                    }
+                    let length = bytes.iter().take_while(|byte| **byte == character).count();
+                    Some((character, length, &bytes[length..]))
+                });
+                if let Some((open_character, open_length)) = markdown_fence {
+                    if leading_spaces <= 3
+                        && fence.is_some_and(|(character, length, trailing)| {
+                            character == open_character
+                                && length >= open_length
+                                && trailing.iter().all(u8::is_ascii_whitespace)
+                        })
+                    {
+                        markdown_fence = None;
+                    }
+                    continue;
+                }
+                if leading_spaces <= 3 && fence.is_some_and(|(_, length, _)| length >= 3) {
+                    markdown_fence = fence.map(|(character, length, _)| (character, length));
+                    continue;
+                }
+            }
             let mut search_from = 0;
             while let Some(relative_position) = line[search_from..].find(TRACE_MARKER_PREFIX) {
                 let marker_start = search_from + relative_position;
+                let has_identifier_prefix = marker_start > 0
+                    && line[..marker_start]
+                        .chars()
+                        .next_back()
+                        .is_some_and(|character| {
+                            character.is_ascii_alphanumeric() || character == '_'
+                        });
+                if has_identifier_prefix || !is_comment_marker(&path, line, marker_start) {
+                    search_from = marker_start + TRACE_MARKER_PREFIX.len();
+                    if search_from >= line.len() {
+                        break;
+                    }
+                    continue;
+                }
                 let mut remainder = &line[marker_start + TRACE_MARKER_PREFIX.len()..];
                 let whitespace = remainder.len() - remainder.trim_start().len();
                 remainder = &remainder[whitespace..];
@@ -744,6 +947,18 @@ fn validate_source_references(
         }
     }
     Ok(())
+}
+
+fn is_comment_marker(path: &Path, line: &str, marker_start: usize) -> bool {
+    let prefix = line[..marker_start].trim_start();
+    let comment_prefixes: &[&str] = if path.extension() == Some(OsStr::new("md")) {
+        &["<!--"]
+    } else {
+        &["//", "#", "--", "/*", "*", "<!--", ";", "*>"]
+    };
+    comment_prefixes
+        .iter()
+        .any(|comment_prefix| prefix.starts_with(comment_prefix))
 }
 
 fn is_requirement_id(id: &str) -> bool {
@@ -853,7 +1068,7 @@ mod tests {
         fs::create_dir_all(fixture.root.join("docs")).unwrap();
         fs::write(
             fixture.root.join("docs/trace.md"),
-            format!("// {}: REQ-9999\n", "RDD"),
+            format!("<!-- {}: REQ-9999 -->\n", "RDD"),
         )
         .unwrap();
 
@@ -926,6 +1141,97 @@ mod tests {
         fs::write(
             fixture.root.join("README.md"),
             "```markdown\n[example](missing.md)\n```\n",
+        )
+        .unwrap();
+
+        assert!(validate(&fixture.root).unwrap().is_empty());
+    }
+
+    #[test]
+    fn validates_markdown_heading_fragments_and_duplicate_slugs() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join("README.md"),
+            "# First Heading\n\n# First Heading\n\n# First Heading-1\n\n[one](README.md#first-heading)\n[two](README.md#first-heading-1)\n[three](README.md#first-heading-1-1)\n",
+        )
+        .unwrap();
+
+        assert!(validate(&fixture.root).unwrap().is_empty());
+    }
+
+    #[test]
+    fn reports_missing_markdown_heading_fragments() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join("README.md"),
+            "# Existing Heading\n\n[missing](README.md#not-here)\n",
+        )
+        .unwrap();
+
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("Markdown heading fragment does not exist")
+        }));
+    }
+
+    #[test]
+    fn rejects_artifact_link_labels_that_disagree_with_the_target() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join(".rdd/goals/G-0001-test-goal.md"),
+            "# G-0001: Test goal\n\n[REQ-0002](../requirements/REQ-0001-test.md)\n",
+        )
+        .unwrap();
+
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("artifact link ID REQ-0002")
+                && diagnostic.message.contains("target REQ-0001")
+        }));
+    }
+
+    #[test]
+    fn requires_goal_requirement_links_to_be_reciprocal() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join(".rdd/goals/G-0002-other-goal.md"),
+            "# G-0002: Other goal\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
+        )
+        .unwrap();
+        fs::write(
+            fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
+            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0002](../goals/G-0002-other-goal.md)\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n",
+        )
+        .unwrap();
+
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("link to REQ-0001 is not reciprocal")
+        }));
+    }
+
+    #[test]
+    fn ignores_trace_marker_text_outside_comment_lines() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join("tests/check.rs"),
+            "let url = \"https://example.test/RDD: REQ-9999\";\n// NOTRDD: REQ-9999\n",
+        )
+        .unwrap();
+
+        assert!(validate(&fixture.root).unwrap().is_empty());
+    }
+
+    #[test]
+    fn ignores_markdown_headings_that_look_like_trace_markers() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join("README.md"),
+            "# RDD: REQ-9999\n\nA prose URL: https://example.test/RDD: REQ-9999\n\n```html\n<!-- RDD: REQ-9999 -->\n```\n",
         )
         .unwrap();
 

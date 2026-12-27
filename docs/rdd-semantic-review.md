@@ -12,4 +12,4 @@ Reviewed the repository's goals and requirements, the tutorial, structural check
 
 ## Limitations
 
-This is one evidence-based review, not a repeatability study or an independent user evaluation. It demonstrates that the skill can guide a review to evidence, gaps, and limitations; it does not establish review reliability across projects or reviewers, nor prove that new developers can use the tutorial successfully without user testing.
+This is one evidence-based review, not a repeatability study or an independent user evaluation. It demonstrates that the skill can guide a review to evidence, gaps, and limitations; it does not establish review reliability across projects or reviewers. The G-0002 criterion that a new reader can use the tutorial remains unverified: the worked example and checkpoints are documentation evidence, not user-test results. Confirming that outcome requires a reader walkthrough and feedback; no such study has been performed.

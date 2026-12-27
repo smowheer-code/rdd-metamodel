@@ -5,6 +5,7 @@ The RDD model shall support deterministic validation of structural integrity, in
 ## Goals
 
 [G-0001: Develop a practical RDD model](../goals/G-0001-rdd-model.md)
+[G-0002: Create a practical RDD tutorial](../goals/G-0002-rdd-tutorial.md)
 [G-0003: Provide a practical RDD structural checker](../goals/G-0003-structural-checker.md)
 
 ## Verification
