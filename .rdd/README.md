@@ -37,6 +37,7 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 - Use relative Markdown links to express relationships between artifacts. Avoid copying an artifact's content into another; link to it instead.
 - Keep the core model language-neutral. Put language-specific conventions in separate documentation as they are established.
 - Give each requirement a `## Verification` section with either relative links to evidence or an `Unverified:` rationale, as defined by [REQ-0008](requirements/REQ-0008-verification-records.md).
+- Place the requirement's goal link before its `## Verification` section.
 - Source and test comments or docstrings may use `RDD: REQ-0001` markers to link implementation to requirements, as defined by [REQ-0009](requirements/REQ-0009-source-trace-references.md).
 
 These conventions are intentionally lightweight. More detailed schemas and validation rules can be added as the model develops.

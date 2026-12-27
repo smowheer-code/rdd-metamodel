@@ -118,7 +118,12 @@ pub fn validate(root: &Path) -> io::Result<Vec<Diagnostic>> {
         &links_by_file,
         &mut diagnostics,
     );
-    validate_verification_records(&artifacts, &links_by_file, &mut diagnostics)?;
+    validate_verification_records(
+        &artifacts,
+        &artifacts_by_path,
+        &links_by_file,
+        &mut diagnostics,
+    )?;
     validate_source_references(&root, &requirement_ids, &mut diagnostics)?;
 
     diagnostics.sort_by(|left, right| {
@@ -472,6 +477,7 @@ fn validate_required_relationships(
 
 fn validate_verification_records(
     artifacts: &[Artifact],
+    artifacts_by_path: &HashMap<PathBuf, ArtifactKind>,
     links_by_file: &HashMap<PathBuf, Vec<MarkdownLink>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> io::Result<()> {
@@ -498,6 +504,33 @@ fn validate_verification_records(
         }
 
         let (start, end, line) = sections[0];
+        let requirement_links = links_by_file.get(&artifact.path).into_iter().flatten();
+        let has_goal_link = requirement_links.clone().any(|link| {
+            link.target
+                .as_ref()
+                .and_then(|target| artifacts_by_path.get(target))
+                == Some(&ArtifactKind::Goal)
+        });
+        let has_goal_link_before_verification = links_by_file
+            .get(&artifact.path)
+            .into_iter()
+            .flatten()
+            .any(|link| {
+                link.offset < start
+                    && link
+                        .target
+                        .as_ref()
+                        .and_then(|target| artifacts_by_path.get(target))
+                        == Some(&ArtifactKind::Goal)
+            });
+        if has_goal_link && !has_goal_link_before_verification {
+            diagnostics.push(Diagnostic::new(
+                &artifact.path,
+                Some(line),
+                "requirement must link to a goal before its `## Verification` section",
+            ));
+        }
+
         let body = &contents[start..end];
         let has_unverified =
             find_unverified_rationale(body, start, &contents, &artifact.path, diagnostics);
@@ -852,6 +885,23 @@ mod tests {
             diagnostic
                 .message
                 .contains("needs a relative evidence link or an `Unverified:` rationale")
+        }));
+    }
+
+    #[test]
+    fn requires_goal_link_before_verification_section() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
+            "# REQ-0001: Test requirement\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n",
+        )
+        .unwrap();
+
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("must link to a goal before its `## Verification` section")
         }));
     }
 

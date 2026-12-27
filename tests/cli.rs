@@ -27,7 +27,7 @@ impl Fixture {
         .unwrap();
         fs::write(
             root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n",
+            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n",
         )
         .unwrap();
         fs::write(
