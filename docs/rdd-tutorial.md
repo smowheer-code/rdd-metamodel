@@ -197,3 +197,6 @@ RDD is iterative. Discovery during implementation may change a requirement or re
 ## Take this workflow to your project
 
 Start small: identify an outcome, write only the requirements needed for the change, and record decisions that will matter later. Use the repository's `.rdd/` layout, stable IDs, one-file-per-artifact convention, and relative links to make relationships navigable. Choose project-specific ways to connect requirements to implementation evidence. Validate structure deterministically, assess meaning with human judgment, and use AI as a collaborator whose suggestions are checked—not as the owner of intent or decisions.
+
+To install the conventions and persistent AI guidance in a new repository,
+follow the [RDD setup guide](rdd-setup.md).

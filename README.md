@@ -8,6 +8,13 @@ The initial direction is captured by [goal G-0001](.rdd/goals/G-0001-rdd-model.m
 
 The repository includes a [structural checker](.rdd/goals/G-0003-structural-checker.md) to validate artifact structure and trace links deterministically, complementary to semantic review.
 
+## Set up RDD in another repository
+
+Use the [RDD setup guide](docs/rdd-setup.md) to install the project-neutral
+artifact conventions, reusable templates, and persistent AI instructions in a
+new repository. The bootstrap avoids copying this repository's project-specific
+artifacts and does not overwrite existing files.
+
 ## Structural checker
 
 Run the checker from this repository with:

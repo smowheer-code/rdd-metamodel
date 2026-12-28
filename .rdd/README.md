@@ -7,6 +7,7 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 - [G-0001: Develop a practical RDD model](goals/G-0001-rdd-model.md)
 - [G-0002: Create a practical RDD tutorial](goals/G-0002-rdd-tutorial.md)
 - [G-0003: Provide a practical RDD structural checker](goals/G-0003-structural-checker.md)
+- [G-0004: Make RDD straightforward to adopt](goals/G-0004-rdd-adoption.md)
 
 ## Requirements
 
@@ -19,6 +20,7 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 - [REQ-0007: Structural checker CLI](requirements/REQ-0007-structural-checker-cli.md)
 - [REQ-0008: Requirement verification records](requirements/REQ-0008-verification-records.md)
 - [REQ-0009: Source and test trace references](requirements/REQ-0009-source-trace-references.md)
+- [REQ-0010: Repeatable RDD repository setup and AI guidance](requirements/REQ-0010-rdd-repository-setup.md)
 
 ## ADRs
 
@@ -29,12 +31,13 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 
 - [Rust structural checker](../README.md#structural-checker)
 - [RDD semantic check skill](../.github/skills/rdd-semantic-check/SKILL.md)
+- [RDD setup guide](../docs/rdd-setup.md)
 
 ## Conventions
 
 - Keep one artifact per Markdown file.
 - Give each artifact a stable ID with a four-digit sequence, such as `G-0001`, `REQ-0001`, or `ADR-0001`. Number sequences independently by artifact type.
-- Use relative Markdown links to express relationships between artifacts. Avoid copying an artifact's content into another; link to it instead.
+- Use relative Markdown links to express relationships between artifacts. Goal-requirement links are reciprocal. Avoid copying an artifact's content into another; link to it instead.
 - Keep the core model language-neutral. Put language-specific conventions in separate documentation as they are established.
 - Give each requirement a `## Verification` section with either relative links to evidence or an `Unverified:` rationale, as defined by [REQ-0008](requirements/REQ-0008-verification-records.md).
 - Place the requirement's goal link before its `## Verification` section.
