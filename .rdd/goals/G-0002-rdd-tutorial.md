@@ -2,6 +2,10 @@
 
 Create a clear, practical tutorial that helps readers understand Requirements-Driven Development and learn how to apply it to their own projects.
 
+## Status
+
+Proposed
+
 ## Related RDD requirements
 
 - [REQ-0002: Core artifact definitions](../requirements/REQ-0002-core-artifacts.md)

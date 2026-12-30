@@ -3,7 +3,8 @@
 This repository provides a small, repeatable bootstrap for applying its
 project-neutral RDD conventions in a new repository. The setup installs:
 
-- `.rdd/` conventions and starter templates for goals, requirements, and ADRs;
+- `.rdd/MODEL.md`, which defines the artifact format, and starter templates for
+  goals, requirements, and ADRs;
 - persistent `AGENTS.md` and GitHub Copilot instructions that keep
   requirements synchronized with behavior changes;
 - the RDD semantic-review skill.
@@ -51,8 +52,8 @@ project-specific artifacts.
 
 1. Review `AGENTS.md` and `.github/instructions/rdd.instructions.md` to ensure
    they complement the repository's existing agent configuration.
-2. Work with the repository owner to define an initial goal. Create
-   requirements only for agreed behavior and constraints; leave unrelated
+2. Work with the repository owner to define an initial goal, and set
+   its status to approved once they confirm the wording. Create requirements only for agreed behavior and constraints; leave unrelated
    artifact directories empty.
 3. Link artifacts, update `.rdd/README.md`, and add verification evidence as
    implementation proceeds.

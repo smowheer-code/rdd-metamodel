@@ -22,20 +22,20 @@ impl Fixture {
         fs::create_dir_all(root.join("tests")).unwrap();
         fs::write(
             root.join(".rdd/goals/G-0001-test-goal.md"),
-            "# G-0001: Test goal\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
+            "# G-0001: Test goal\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
         )
         .unwrap();
         fs::write(
             root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n",
+            "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Test `check` in [Evidence](../../tests/check.rs)\n",
         )
         .unwrap();
         fs::write(
             root.join(".rdd/adrs/ADR-0001-test.md"),
-            "# ADR-0001: Test decision\n",
+            "# ADR-0001: Test decision\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
         )
         .unwrap();
-        fs::write(root.join("tests/check.rs"), "// valid evidence\n").unwrap();
+        fs::write(root.join("tests/check.rs"), "fn check() {}\n").unwrap();
         Self { root }
     }
 }
@@ -65,14 +65,18 @@ fn exits_nonzero_for_structural_errors() {
     let fixture = Fixture::new();
     fs::write(
         fixture.root.join("tests/check.rs"),
-        format!("// {}: REQ-9999\n", "RDD"),
+        format!("// {}: REQ-9999\nfn check() {{}}\n", "RDD"),
     )
     .unwrap();
 
     let output = checker().arg(&fixture.root).output().unwrap();
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown requirement REQ-9999"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(
+            "tests/check.rs:1: error: trace marker references unknown requirement REQ-9999"
+        )
+    );
 }
 
 #[test]

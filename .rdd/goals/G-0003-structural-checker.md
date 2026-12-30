@@ -2,6 +2,10 @@
 
 Provide a practical command-line tool that helps project teams keep RDD artifacts and their trace links structurally consistent, while leaving semantic judgments to AI-assisted review.
 
+## Status
+
+Proposed
+
 ## Requirements
 
 - [REQ-0004: Structural validation](../requirements/REQ-0004-structural-validation.md)

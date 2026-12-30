@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
+mod records;
+
 const IGNORED_DIRECTORIES: &[&str] = &[".git", "build", "dist", "node_modules", "target", "vendor"];
 const TRACE_MARKER_PREFIX: &str = concat!("RDD", ":");
 
@@ -45,7 +47,6 @@ struct Artifact {
 
 #[derive(Clone, Debug)]
 struct MarkdownLink {
-    destination: String,
     label: String,
     line: usize,
     offset: usize,
@@ -129,12 +130,7 @@ pub fn validate(root: &Path) -> io::Result<Vec<Diagnostic>> {
         &links_by_file,
         &mut diagnostics,
     );
-    validate_verification_records(
-        &artifacts,
-        &artifacts_by_path,
-        &links_by_file,
-        &mut diagnostics,
-    )?;
+    records::validate_records(&root, &artifacts, &links_by_file, &mut diagnostics)?;
     validate_source_references(&root, &requirement_ids, &mut diagnostics)?;
 
     diagnostics.sort_by(|left, right| {
@@ -352,7 +348,6 @@ fn resolve_link(
     let relative = is_relative_link(&destination);
     if !is_local_link(&destination) {
         return Ok(MarkdownLink {
-            destination,
             label,
             line,
             offset,
@@ -417,7 +412,6 @@ fn resolve_link(
     };
 
     Ok(MarkdownLink {
-        destination,
         label,
         line,
         offset,
@@ -581,16 +575,11 @@ fn validate_required_relationships(
             }
         }
 
-        if !has_required_link {
-            let relation = match artifact.kind {
-                ArtifactKind::Goal => "at least one requirement",
-                ArtifactKind::Requirement => "at least one goal",
-                ArtifactKind::Adr => unreachable!(),
-            };
+        if !has_required_link && artifact.kind == ArtifactKind::Requirement {
             diagnostics.push(Diagnostic::new(
                 &artifact.path,
                 None,
-                format!("{} must link to {relation}", artifact.id),
+                format!("{} must link to at least one goal", artifact.id),
             ));
         }
     }
@@ -633,223 +622,6 @@ fn validate_artifact_link_labels(
             }
         }
     }
-}
-
-fn validate_verification_records(
-    artifacts: &[Artifact],
-    artifacts_by_path: &HashMap<PathBuf, ArtifactKind>,
-    links_by_file: &HashMap<PathBuf, Vec<MarkdownLink>>,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> io::Result<()> {
-    for artifact in artifacts
-        .iter()
-        .filter(|artifact| artifact.kind == ArtifactKind::Requirement)
-    {
-        let contents = fs::read_to_string(&artifact.path)?;
-        let sections = verification_sections(&contents);
-        if sections.is_empty() {
-            diagnostics.push(Diagnostic::new(
-                &artifact.path,
-                None,
-                format!("{} must contain a `## Verification` section", artifact.id),
-            ));
-            continue;
-        }
-        if sections.len() > 1 {
-            diagnostics.push(Diagnostic::new(
-                &artifact.path,
-                None,
-                "requirement must contain only one `## Verification` section",
-            ));
-        }
-
-        let (start, end, line) = sections[0];
-        let requirement_links = links_by_file.get(&artifact.path).into_iter().flatten();
-        let has_goal_link = requirement_links.clone().any(|link| {
-            link.target
-                .as_ref()
-                .and_then(|target| artifacts_by_path.get(target))
-                == Some(&ArtifactKind::Goal)
-        });
-        let has_goal_link_before_verification = links_by_file
-            .get(&artifact.path)
-            .into_iter()
-            .flatten()
-            .any(|link| {
-                link.offset < start
-                    && link
-                        .target
-                        .as_ref()
-                        .and_then(|target| artifacts_by_path.get(target))
-                        == Some(&ArtifactKind::Goal)
-            });
-        if has_goal_link && !has_goal_link_before_verification {
-            diagnostics.push(Diagnostic::new(
-                &artifact.path,
-                Some(line),
-                "requirement must link to a goal before its `## Verification` section",
-            ));
-        }
-
-        let body = &contents[start..end];
-        let has_unverified =
-            find_unverified_rationale(body, start, &contents, &artifact.path, diagnostics);
-
-        let has_relative_evidence_link = links_by_file
-            .get(&artifact.path)
-            .into_iter()
-            .flatten()
-            .any(|link| {
-                link.offset >= start
-                    && link.offset < end
-                    && link.relative
-                    && !link.destination.is_empty()
-                    && link
-                        .target
-                        .as_ref()
-                        .is_some_and(|target| target != &artifact.path)
-            });
-
-        match (has_relative_evidence_link, has_unverified) {
-            (true, false) | (false, true) => {}
-            (true, true) => diagnostics.push(Diagnostic::new(
-                &artifact.path,
-                Some(line),
-                "verification section must contain evidence links or an `Unverified:` rationale, not both",
-            )),
-            (false, false) => diagnostics.push(Diagnostic::new(
-                &artifact.path,
-                Some(line),
-                "verification section needs a relative evidence link or an `Unverified:` rationale",
-            )),
-        }
-    }
-    Ok(())
-}
-
-fn verification_sections(contents: &str) -> Vec<(usize, usize, usize)> {
-    let mut headings = Vec::new();
-    let mut current_heading: Option<(HeadingLevel, usize, String)> = None;
-    for (event, range) in Parser::new(contents).into_offset_iter() {
-        match event {
-            Event::Start(Tag::Heading { level, .. }) => {
-                current_heading = Some((level, range.start, String::new()));
-            }
-            Event::Text(text) | Event::Code(text) => {
-                if let Some((_, _, title)) = &mut current_heading {
-                    title.push_str(&text);
-                }
-            }
-            Event::End(TagEnd::Heading(_)) => {
-                if let Some(heading) = current_heading.take() {
-                    headings.push(heading);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let mut sections = Vec::new();
-    for (index, (level, heading_offset, title)) in headings.iter().enumerate() {
-        if *level != HeadingLevel::H2 || title.trim() != "Verification" {
-            continue;
-        }
-
-        let line_start = contents[..*heading_offset]
-            .rfind('\n')
-            .map_or(0, |newline| newline + 1);
-        let start = contents[*heading_offset..]
-            .find('\n')
-            .map_or(contents.len(), |newline| *heading_offset + newline + 1);
-        let end = headings[index + 1..]
-            .iter()
-            .find(|(next_level, _, _)| heading_level_number(*next_level) <= 2)
-            .map_or(contents.len(), |(_, next_offset, _)| {
-                contents[..*next_offset]
-                    .rfind('\n')
-                    .map_or(0, |newline| newline + 1)
-            });
-        let line_number = contents[..line_start]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1;
-        sections.push((start, end, line_number));
-    }
-    sections
-}
-
-fn heading_level_number(level: HeadingLevel) -> usize {
-    match level {
-        HeadingLevel::H1 => 1,
-        HeadingLevel::H2 => 2,
-        HeadingLevel::H3 => 3,
-        HeadingLevel::H4 => 4,
-        HeadingLevel::H5 => 5,
-        HeadingLevel::H6 => 6,
-    }
-}
-
-fn find_unverified_rationale(
-    body: &str,
-    body_offset: usize,
-    contents: &str,
-    path: &Path,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> bool {
-    let mut has_unverified = false;
-    let mut fence: Option<(u8, usize)> = None;
-    let mut offset = body_offset;
-    for line in body.split_inclusive('\n') {
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        let leading_spaces = trimmed.bytes().take_while(|byte| *byte == b' ').count();
-        let marker = &trimmed.as_bytes()[leading_spaces..];
-        let fence_character = marker.first().copied();
-        let fence_length = fence_character
-            .filter(|character| matches!(character, b'`' | b'~'))
-            .map(|character| marker.iter().take_while(|byte| **byte == character).count())
-            .unwrap_or(0);
-
-        if let Some((open_character, open_length)) = fence {
-            if leading_spaces <= 3
-                && fence_character == Some(open_character)
-                && fence_length >= open_length
-            {
-                fence = None;
-            }
-            offset += line.len();
-            continue;
-        }
-        if leading_spaces <= 3 && fence_length >= 3 {
-            fence = Some((fence_character.unwrap(), fence_length));
-            offset += line.len();
-            continue;
-        }
-        if leading_spaces >= 4 {
-            offset += line.len();
-            continue;
-        }
-
-        let note = trimmed.trim().trim_start_matches("- ").trim();
-        if let Some(reason) = note.strip_prefix("Unverified:") {
-            if reason.trim().is_empty() {
-                let line_number = contents[..offset]
-                    .bytes()
-                    .filter(|byte| *byte == b'\n')
-                    .count()
-                    + 1;
-                diagnostics.push(Diagnostic::new(
-                    path,
-                    Some(line_number),
-                    "`Unverified:` must be followed by a non-empty rationale",
-                ));
-            } else {
-                has_unverified = true;
-            }
-        }
-        offset += line.len();
-    }
-    has_unverified
 }
 
 fn validate_source_references(
@@ -971,6 +743,24 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    const REQUIREMENT: &str = "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Test `check` in [Evidence](../../tests/check.rs)\n";
+
+    /// Validates a project whose only requirement has the given contents.
+    fn requirement_messages(contents: &str) -> Vec<String> {
+        let fixture = Fixture::new();
+        fs::write(fixture.root.join("tests/empty.rs"), "").unwrap();
+        fs::write(
+            fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
+            contents,
+        )
+        .unwrap();
+        validate(&fixture.root)
+            .unwrap()
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    }
+
     static NEXT_TEMP_ID: AtomicUsize = AtomicUsize::new(0);
 
     struct Fixture {
@@ -988,20 +778,24 @@ mod tests {
             fs::create_dir_all(root.join("tests")).unwrap();
             fs::write(
                 root.join(".rdd/goals/G-0001-test-goal.md"),
-                "# G-0001: Test goal\n\n## Requirements\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
+                "# G-0001: Test goal\n\n## Status\n\nProposed\n\n## Requirements\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
             )
             .unwrap();
             fs::write(
                 root.join(".rdd/requirements/REQ-0001-test.md"),
-                "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n",
+                "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Test `check` in [Evidence](../../tests/check.rs)\n",
             )
             .unwrap();
             fs::write(
                 root.join(".rdd/adrs/ADR-0001-test.md"),
-                "# ADR-0001: Test decision\n",
+                "# ADR-0001: Test decision\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
             )
             .unwrap();
-            fs::write(root.join("tests/check.rs"), "// RDD: REQ-0001\n").unwrap();
+            fs::write(
+                root.join("tests/check.rs"),
+                "// RDD: REQ-0001\nfn check() {}\n",
+            )
+            .unwrap();
             Self { root }
         }
     }
@@ -1023,7 +817,7 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\n[Evidence](../../tests/missing.rs)\n",
+            "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Test `check` in [Evidence](../../tests/missing.rs)\n",
         )
         .unwrap();
         fs::write(
@@ -1080,11 +874,11 @@ mod tests {
     }
 
     #[test]
-    fn requires_verification_record_or_non_empty_rationale() {
+    fn requires_a_reason_for_unverified_criteria() {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\nUnverified:\n",
+            "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Unverified:\n",
         )
         .unwrap();
 
@@ -1094,11 +888,6 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.message.contains("non-empty rationale"))
         );
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic
-                .message
-                .contains("needs a relative evidence link or an `Unverified:` rationale")
-        }));
     }
 
     #[test]
@@ -1106,7 +895,7 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n",
+            "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Test `check` in [Evidence](../../tests/check.rs)\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n",
         )
         .unwrap();
 
@@ -1123,16 +912,16 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Verification\n\n```text\nUnverified: example only\n```\n",
+            "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n```text\n- AC-1: Unverified: example only\n```\n",
         )
         .unwrap();
 
         let diagnostics = validate(&fixture.root).unwrap();
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic
-                .message
-                .contains("needs a relative evidence link or an `Unverified:` rationale")
-        }));
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.message.contains("AC-1 needs a record") })
+        );
     }
 
     #[test]
@@ -1181,7 +970,7 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/goals/G-0001-test-goal.md"),
-            "# G-0001: Test goal\n\n[REQ-0002](../requirements/REQ-0001-test.md)\n",
+            "# G-0001: Test goal\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0002](../requirements/REQ-0001-test.md)\n",
         )
         .unwrap();
 
@@ -1197,12 +986,12 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/goals/G-0002-other-goal.md"),
-            "# G-0002: Other goal\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
+            "# G-0002: Other goal\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
         )
         .unwrap();
         fs::write(
             fixture.root.join(".rdd/requirements/REQ-0001-test.md"),
-            "# REQ-0001: Test requirement\n\n## Goal\n\n[G-0002](../goals/G-0002-other-goal.md)\n\n## Verification\n\n[Evidence](../../tests/check.rs)\n",
+            "# REQ-0001: Test requirement\n\n## Status\n\nProposed\n\n## Goal\n\n[G-0002](../goals/G-0002-other-goal.md)\n\n## Acceptance criteria\n\n- AC-1: It works\n\n## Verification\n\n- AC-1: Test `check` in [Evidence](../../tests/check.rs)\n",
         )
         .unwrap();
 
@@ -1219,7 +1008,7 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join("tests/check.rs"),
-            "let url = \"https://example.test/RDD: REQ-9999\";\n// NOTRDD: REQ-9999\n",
+            "let url = \"https://example.test/RDD: REQ-9999\";\n// NOTRDD: REQ-9999\nfn check() {}\n",
         )
         .unwrap();
 
@@ -1252,20 +1041,243 @@ mod tests {
     }
 
     #[test]
-    fn requires_goal_to_link_to_a_requirement() {
+    fn accepts_a_goal_without_requirements() {
         let fixture = Fixture::new();
         fs::write(
-            fixture.root.join(".rdd/goals/G-0001-test-goal.md"),
-            "# G-0001: Test goal\n",
+            fixture.root.join(".rdd/goals/G-0002-new.md"),
+            "# G-0002: New goal\n\n## Status\n\nProposed\n",
+        )
+        .unwrap();
+
+        assert!(validate(&fixture.root).unwrap().is_empty());
+    }
+
+    #[test]
+    fn requires_requirements_to_link_to_a_goal() {
+        let messages =
+            requirement_messages(&REQUIREMENT.replace("../goals/G-0001-test-goal.md", "#goal"));
+        assert!(
+            messages
+                .iter()
+                .any(|message| message == "REQ-0001 must link to at least one goal")
+        );
+    }
+
+    #[test]
+    fn reports_duplicate_and_misnamed_artifacts() {
+        let fixture = Fixture::new();
+        let requirements = fixture.root.join(".rdd/requirements");
+        fs::write(requirements.join("REQ-0001-copy.md"), REQUIREMENT).unwrap();
+        fs::write(
+            requirements.join("G-0002-misplaced.md"),
+            "# G-0002: Misplaced\n",
         )
         .unwrap();
 
         let diagnostics = validate(&fixture.root).unwrap();
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic
+        for expected in [
+            "duplicate artifact ID REQ-0001",
+            "filename must start with REQ-",
+        ] {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.message.contains(expected)),
+                "{expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_every_status_form() {
+        for status in [
+            "Proposed",
+            "Approved by Ada Lovelace on 2026-01-31",
+            "Dropped: no longer needed",
+        ] {
+            let messages = requirement_messages(&REQUIREMENT.replace("Proposed", status));
+            assert!(messages.is_empty(), "{status}: {messages:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_missing_or_malformed_status() {
+        let missing = requirement_messages(&REQUIREMENT.replace("## Status\n\nProposed\n\n", ""));
+        assert_eq!(missing, ["REQ-0001 must contain a `## Status` section"]);
+        for status in [
+            "",
+            "Approved",
+            "Approved by Ada",
+            "Approved by Ada on 2026-13-01",
+            "Accepted by Ada on 2026-01-31",
+            "Dropped:",
+            "Proposed or approved",
+        ] {
+            let messages = requirement_messages(&REQUIREMENT.replace("Proposed", status));
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| message.starts_with("status must be")),
+                "{status}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn adr_status_uses_accepted() {
+        let fixture = Fixture::new();
+        let path = fixture.root.join(".rdd/adrs/ADR-0001-test.md");
+        let adr = |status: &str| {
+            format!(
+                "# ADR-0001: Test\n\n## Status\n\n{status}\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n"
+            )
+        };
+        fs::write(&path, adr("Accepted by Ada on 2026-01-31")).unwrap();
+        assert!(validate(&fixture.root).unwrap().is_empty());
+        fs::write(&path, adr("Approved by Ada on 2026-01-31")).unwrap();
+        assert_eq!(validate(&fixture.root).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn superseded_must_link_to_the_same_artifact_type() {
+        let wrong = requirement_messages(&REQUIREMENT.replace(
+            "Proposed",
+            "Superseded by [G-0001](../goals/G-0001-test-goal.md)",
+        ));
+        assert!(wrong[0].contains("another artifact of the same type"));
+
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join(".rdd/goals/G-0002-old.md"),
+            "# G-0002: Old\n\n## Status\n\nSuperseded by [G-0001](G-0001-test-goal.md)\n",
+        )
+        .unwrap();
+        assert!(validate(&fixture.root).unwrap().is_empty());
+    }
+
+    #[test]
+    fn retired_requirements_need_no_criteria_or_verification() {
+        let messages = requirement_messages(
+            "# REQ-0001: Old\n\n## Status\n\nDropped: not needed\n\n## Goal\n\n[G-0001](../goals/G-0001-test-goal.md)\n",
+        );
+        assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    #[test]
+    fn approved_artifacts_cannot_have_open_questions() {
+        let with_question = REQUIREMENT.replace(
+            "## Verification",
+            "## Open questions\n\n- Which users?\n\n## Verification",
+        );
+        assert!(requirement_messages(&with_question).is_empty());
+
+        let approved = with_question.replace("Proposed", "Approved by Ada on 2026-01-31");
+        assert_eq!(
+            requirement_messages(&approved),
+            ["an approved artifact must not have open questions"]
+        );
+        assert!(requirement_messages(&approved.replace("- Which users?", "None.")).is_empty());
+    }
+
+    #[test]
+    fn requires_identified_unique_acceptance_criteria() {
+        for (criteria, expected) in [
+            ("", "at least one"),
+            ("- It works", "must start with an ID"),
+            ("- AC-1:", "must state an observable result"),
+            ("- AC-1: One\n- AC-1: Two", "duplicate acceptance criterion"),
+        ] {
+            let messages = requirement_messages(&REQUIREMENT.replace("- AC-1: It works", criteria));
+            assert!(
+                messages.iter().any(|message| message.contains(expected)),
+                "{criteria}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn verification_is_recorded_per_criterion() {
+        let two = REQUIREMENT.replace("- AC-1: It works", "- AC-1: It works\n- AC-2: It is fast");
+        assert_eq!(
+            requirement_messages(&two),
+            ["AC-2 needs a record under `## Verification`"]
+        );
+        let partial = format!("{two}- AC-2: Unverified: no load test yet.\n");
+        assert!(requirement_messages(&partial).is_empty());
+
+        let conflicting = format!("{REQUIREMENT}- AC-1: Unverified: unsure.\n");
+        assert!(requirement_messages(&conflicting)[0].contains("both verified and unverified"));
+        let unknown = format!("{REQUIREMENT}- AC-7: Unverified: unsure.\n");
+        assert!(requirement_messages(&unknown)[0].contains("unknown criterion AC-7"));
+    }
+
+    #[test]
+    fn rejects_unusable_evidence() {
+        let record = "Test `check` in [Evidence](../../tests/check.rs)";
+        for (replacement, expected) in [
+            (
+                "[Evidence](../../tests/check.rs)",
+                "must be `Test`, `Review`",
+            ),
+            ("Test `check`", "needs a relative link"),
+            (
+                "Test in [Evidence](../../tests/check.rs)",
+                "name the test in backticks",
+            ),
+            (
+                "Test `absent` in [Evidence](../../tests/check.rs)",
+                "does not appear",
+            ),
+            ("Test `check` in [Evidence](../../tests)", "non-empty file"),
+            (
+                "Test `check` in [Evidence](../../tests/empty.rs)",
+                "non-empty file",
+            ),
+            (
+                "Test `check` in [G-0001](../goals/G-0001-test-goal.md)",
+                "cannot be evidence",
+            ),
+            (
+                "Review in [Evidence](../../tests/check.rs)",
+                "review evidence must end",
+            ),
+            (
+                "Review in [Evidence](../../tests/check.rs) on 2026-01-31",
+                "review evidence must end",
+            ),
+        ] {
+            let messages = requirement_messages(&REQUIREMENT.replace(record, replacement));
+            assert!(
+                messages.iter().any(|message| message.contains(expected)),
+                "{replacement}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_a_dated_review_of_a_revision() {
+        let messages = requirement_messages(&REQUIREMENT.replace(
+            "Test `check` in [Evidence](../../tests/check.rs)",
+            "Review in [Evidence](../../tests/check.rs) on 2026-01-31 at `4f2a91c`",
+        ));
+        assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    #[test]
+    fn requires_adrs_to_link_to_a_goal_or_requirement() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.root.join(".rdd/adrs/ADR-0001-test.md"),
+            "# ADR-0001: Test\n\n## Status\n\nProposed\n",
+        )
+        .unwrap();
+
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert!(
+            diagnostics[0]
                 .message
-                .contains("must link to at least one requirement")
-        }));
+                .contains("at least one goal or requirement")
+        );
     }
 
     #[test]
@@ -1273,7 +1285,7 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(
             fixture.root.join(".rdd/goals/G-0001-test-goal.md"),
-            "```markdown\n# G-9999: Example only\n```\n\n# G-0001: Test goal\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
+            "```markdown\n# G-9999: Example only\n```\n\n# G-0001: Test goal\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
         )
         .unwrap();
 

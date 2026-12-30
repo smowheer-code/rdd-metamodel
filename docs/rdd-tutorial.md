@@ -28,7 +28,24 @@ Example content:
 # G-0001: Keep a personal reading list
 
 Help readers save articles they intend to read and find those articles later.
+
+## Status
+
+Proposed
+
+## Success criteria
+
+- Readers can return to an article they saved earlier without searching for it again.
+
+## Requirements
+
+- [REQ-0001: Save and list reading items](../requirements/REQ-0001-save-reading-item.md)
+- [REQ-0002: Keep reading lists private](../requirements/REQ-0002-private-list.md)
 ```
+
+Add the two requirement links in step 2, once those files exist. A goal can stand alone until then.
+
+`Proposed` means nobody has confirmed the text yet. When you have read the goal and agree with it, change the status to `Approved by <your name> on <date>`. An AI assistant may draft a goal, but it leaves the status at `Proposed` until you explicitly approve it.
 
 Keep the goal focused on an outcome, not a feature checklist. If the goal changes, update the goal rather than copying its statement into every related artifact.
 
@@ -55,9 +72,27 @@ Create each requirement in its own file under `.rdd/requirements/`. Link it to t
 The system shall let a user save a reading item with a URL and an optional
 title, and later retrieve the saved items in that user's list.
 
+## Status
+
+Proposed
+
 ## Goal
 
 [G-0001: Keep a personal reading list](../goals/G-0001-reading-list.md)
+
+## Acceptance criteria
+
+- AC-1: A user who saves a URL and title later sees both in their list.
+- AC-2: A user can save a URL without a title.
+
+## Open questions
+
+- What should happen when the same URL is saved twice?
+
+## Verification
+
+- AC-1: Unverified: not implemented yet.
+- AC-2: Unverified: not implemented yet.
 ```
 
 `REQ-0002-private-list.md`:
@@ -67,10 +102,24 @@ title, and later retrieve the saved items in that user's list.
 
 The system shall only show a user's saved reading items to that user.
 
+## Status
+
+Proposed
+
 ## Goal
 
 [G-0001: Keep a personal reading list](../goals/G-0001-reading-list.md)
+
+## Acceptance criteria
+
+- AC-1: A user's list never contains an item saved by another user.
+
+## Verification
+
+- AC-1: Unverified: not implemented yet.
 ```
+
+Each acceptance criterion has its own ID so that evidence can be matched to it later. The open question about duplicates means REQ-0001 cannot be approved yet: answer it, or decide that it is out of scope, first.
 
 These are deliberately small examples. In a real project, clarify details that affect behavior: for example, what happens when a URL is invalid or saved twice, or how a user is identified. Do not silently turn an open question into a requirement.
 
@@ -95,7 +144,7 @@ Suppose the project has to choose how saved items are stored. The right choice d
 
 ## Status
 
-Accepted
+Proposed
 
 ## Context
 
@@ -112,9 +161,19 @@ owner.
 - The feature uses the application's established persistence and backup path.
 - Access checks must enforce the owner association when listing items.
 - The implementation depends on the existing datastore's availability.
+
+## Alternatives considered
+
+- A separate store for reading items would isolate the feature, but adds a
+  second system to operate and back up.
+
+## Related requirements
+
+- [REQ-0001: Save and list reading items](../requirements/REQ-0001-save-reading-item.md)
+- [REQ-0002: Keep reading lists private](../requirements/REQ-0002-private-list.md)
 ```
 
-An ADR should expose the reasoning that matters, including relevant alternatives and consequences. If the decision is not actually settled, do not label it accepted.
+An ADR should expose the reasoning that matters, including relevant alternatives and consequences. Leave the status at `Proposed` until the accountable person decides, then record `Accepted by <name> on <date>`.
 
 **AI collaboration:** Ask the assistant to compare options against constraints you provide and to surface trade-offs. The people accountable for the project make and record the decision; the assistant should not invent project constraints or approve an ADR.
 
@@ -127,12 +186,13 @@ This repository uses a lightweight structure:
 ```text
 .rdd/
   README.md
+  MODEL.md
   goals/
   requirements/
   adrs/
 ```
 
-Use a stable ID in each artifact's heading and filename. Number goals (`G-`), requirements (`REQ-`), and ADRs (`ADR-`) independently. Keep one artifact per Markdown file. Link related artifacts with relative Markdown links rather than duplicating their contents. Update `.rdd/README.md` when adding artifacts so readers can discover them.
+[MODEL.md](../.rdd/MODEL.md) defines the complete format. Use a stable ID in each artifact's heading and filename. Number goals (`G-`), requirements (`REQ-`), and ADRs (`ADR-`) independently. Keep one artifact per Markdown file. Link related artifacts with relative Markdown links rather than duplicating their contents. Update `.rdd/README.md` when adding artifacts so readers can discover them.
 
 The example requirements link to their goal. The ADR explains a decision relevant to satisfying those requirements. As implementation work is planned and delivered, preserve a path back to the requirements—for example, by referring to the relevant requirement IDs in a work item, pull request, change description, or test documentation. Choose a convention that fits the project and use it consistently. RDD's language-neutral core does not require a universal way to link source code to requirements.
 
@@ -152,10 +212,17 @@ Make the trace from requirement to implementation responsibility and verificatio
 
 | Requirement | Implementation responsibility | Verification evidence to create |
 | --- | --- | --- |
-| REQ-0001 | Save the supplied URL and optional title for the authenticated user; list that user's saved items | A test saves an item as user A, then confirms user A can retrieve its URL and title |
-| REQ-0002 | Derive the owner from trusted identity and restrict list results to that owner | A test confirms user B cannot retrieve user A's item, while user A still can |
+| REQ-0001 AC-1 | Save the supplied URL and optional title for the authenticated user; list that user's saved items | A test saves an item as user A, then confirms user A can retrieve its URL and title |
+| REQ-0001 AC-2 | Accept a missing title | A test saves an item without a title and finds its URL in the list |
+| REQ-0002 AC-1 | Derive the owner from trusted identity and restrict list results to that owner | A test confirms user B cannot retrieve user A's item, while user A still can |
 
-The ADR selects the application's existing datastore and an owner association; the implementation responsibility must preserve that choice and enforce ownership when listing. These are behavior-level implementation contracts and test cases, not executable code or reports of tests that have actually run. In a real project, create and run the tests (and link them from each requirement's `## Verification` section) before claiming the implementation is verified. No testing framework or programming language is prescribed here.
+The ADR selects the application's existing datastore and an owner association; the implementation responsibility must preserve that choice and enforce ownership when listing. These are behavior-level implementation contracts and test cases, not executable code or reports of tests that have actually run. In a real project, create and run the tests before claiming the implementation is verified, and replace each `Unverified:` record with one that names the test:
+
+```text
+- AC-1: Test `saves_and_lists_an_item` in [reading list tests](../../tests/reading-list)
+```
+
+A manual check is recorded as a `Review` with its date and the revision that was examined. A criterion without evidence stays `Unverified:` with the reason, even when the others have passed. No testing framework or programming language is prescribed here.
 
 An implementation can satisfy the happy path and still fail a constraint such as privacy. Add relevant failure and boundary cases—such as invalid URLs and duplicate saves—to the project's test approach when their expected behavior has been agreed.
 
@@ -186,7 +253,8 @@ In this repository, the [RDD semantic check skill](../.github/skills/rdd-semanti
 Before considering the change complete:
 
 - Confirm the goal still describes the intended outcome.
-- Confirm each requirement is clear, linked, and supported by implementation evidence.
+- Confirm each requirement is clear, linked, and has evidence or a stated reason for every acceptance criterion.
+- Read the artifacts that are still `Proposed`. Approve them, correct them, or drop them.
 - Confirm each relevant ADR reflects the actual decision and status.
 - Run available structural checks and review their results.
 - Review semantic findings, including any uncertainty or scope limitations.
