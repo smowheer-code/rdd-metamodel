@@ -23,6 +23,7 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 - [REQ-0010: Repeatable RDD repository setup and AI guidance](requirements/REQ-0010-rdd-repository-setup.md)
 - [REQ-0011: Visible approval status](requirements/REQ-0011-approval-status.md)
 - [REQ-0012: Acceptance criteria and open questions](requirements/REQ-0012-acceptance-criteria.md)
+- [REQ-0013: Practical RDD tutorial](requirements/REQ-0013-rdd-tutorial.md)
 
 ## ADRs
 
