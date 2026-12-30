@@ -1,15 +1,17 @@
 // RDD: REQ-0007
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ignore::WalkBuilder;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 mod records;
 
+/// Directories that are never scanned, even when Git does not ignore them.
 const IGNORED_DIRECTORIES: &[&str] = &[".git", "build", "dist", "node_modules", "target", "vendor"];
 const TRACE_MARKER_PREFIX: &str = concat!("RDD", ":");
 
@@ -95,16 +97,18 @@ pub fn validate(root: &Path) -> io::Result<Vec<Diagnostic>> {
         .iter()
         .map(|artifact| (artifact.path.clone(), artifact.kind))
         .collect();
-    let requirement_ids: HashSet<_> = artifacts
+    let traceable_ids: HashSet<_> = artifacts
         .iter()
-        .filter(|artifact| artifact.kind == ArtifactKind::Requirement)
+        .filter(|artifact| artifact.kind != ArtifactKind::Goal)
         .map(|artifact| artifact.id.as_str())
         .collect();
 
-    let markdown_paths = collect_files(&root, is_markdown_file, false)?;
+    let mut markdown_paths = collect_files(&root, true)?;
+    markdown_paths.extend(collect_files(&root.join(".rdd"), false)?);
+    markdown_paths.retain(|path| is_markdown_file(path));
     let mut links_by_file = HashMap::new();
     for path in markdown_paths {
-        let contents = fs::read_to_string(&path)?;
+        let contents = read_text(&path)?.0;
         let links = parse_markdown_links(&contents);
         let resolved_links = links
             .into_iter()
@@ -123,6 +127,7 @@ pub fn validate(root: &Path) -> io::Result<Vec<Diagnostic>> {
         links_by_file.insert(path, resolved_links);
     }
 
+    validate_index(&root, &artifacts, &links_by_file, &mut diagnostics);
     validate_artifact_link_labels(&artifacts, &links_by_file, &mut diagnostics);
     validate_required_relationships(
         &artifacts,
@@ -131,7 +136,7 @@ pub fn validate(root: &Path) -> io::Result<Vec<Diagnostic>> {
         &mut diagnostics,
     );
     records::validate_records(&root, &artifacts, &links_by_file, &mut diagnostics)?;
-    validate_source_references(&root, &requirement_ids, &mut diagnostics)?;
+    validate_source_references(&root, &traceable_ids, &mut diagnostics)?;
 
     diagnostics.sort_by(|left, right| {
         left.path
@@ -168,6 +173,21 @@ fn collect_artifacts(root: &Path, diagnostics: &mut Vec<Diagnostic>) -> io::Resu
         for entry in entries {
             let entry = entry?;
             let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                for nested in collect_files(&path, false)? {
+                    if is_markdown_file(&nested) {
+                        diagnostics.push(Diagnostic::new(
+                            nested,
+                            None,
+                            format!(
+                                "artifact must be directly inside `.rdd/{}`, not in a subdirectory",
+                                kind.directory()
+                            ),
+                        ));
+                    }
+                }
+                continue;
+            }
             if !entry.file_type()?.is_file() || !is_markdown_file(&path) {
                 continue;
             }
@@ -196,7 +216,10 @@ fn collect_artifacts(root: &Path, diagnostics: &mut Vec<Diagnostic>) -> io::Resu
                 ));
             }
 
-            let contents = fs::read_to_string(&path)?;
+            let (contents, is_utf8) = read_text(&path)?;
+            if !is_utf8 {
+                diagnostics.push(Diagnostic::new(&path, None, "artifact must be valid UTF-8"));
+            }
             match first_h1(&contents) {
                 Some(heading) if heading.trim().starts_with(&format!("{id}:")) => {}
                 Some(_) => diagnostics.push(Diagnostic::new(
@@ -257,57 +280,59 @@ fn first_h1(contents: &str) -> Option<String> {
 }
 
 fn is_markdown_file(path: &Path) -> bool {
-    path.extension() == Some(OsStr::new("md"))
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
 }
 
-fn is_text_file_candidate(_path: &Path) -> bool {
-    true
+/// Reads a file without its byte-order mark, and says whether it was valid UTF-8.
+/// Invalid bytes are replaced so that one badly encoded file cannot stop a run.
+fn read_text(path: &Path) -> io::Result<(String, bool)> {
+    let bytes = fs::read(path)?;
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    Ok(match String::from_utf8_lossy(bytes) {
+        Cow::Borrowed(text) => (text.to_owned(), true),
+        Cow::Owned(text) => (text, false),
+    })
 }
 
-fn collect_files(
-    root: &Path,
-    predicate: fn(&Path) -> bool,
-    skip_rdd: bool,
-) -> io::Result<Vec<PathBuf>> {
+/// Collects the files under `directory`. A project scan leaves out `.rdd` and
+/// whatever the project's `.gitignore` files exclude; personal Git settings are
+/// not used, so that everyone gets the same result.
+fn collect_files(directory: &Path, is_project_scan: bool) -> io::Result<Vec<PathBuf>> {
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+    let rdd = directory.join(".rdd");
+    let walk = WalkBuilder::new(directory)
+        .standard_filters(false)
+        .git_ignore(is_project_scan)
+        .require_git(false)
+        .filter_entry(move |entry| {
+            let is_directory = entry.file_type().is_some_and(|kind| kind.is_dir());
+            let is_ignored = is_directory
+                && entry.depth() > 0
+                && IGNORED_DIRECTORIES
+                    .iter()
+                    .any(|ignored| entry.file_name() == *ignored);
+            !(is_project_scan && (is_ignored || entry.path() == rdd))
+        })
+        .build();
+
     let mut files = Vec::new();
-    collect_files_in(root, root, predicate, skip_rdd, &mut files)?;
-    files.sort();
-    Ok(files)
-}
-
-fn collect_files_in(
-    root: &Path,
-    directory: &Path,
-    predicate: fn(&Path) -> bool,
-    skip_rdd: bool,
-    files: &mut Vec<PathBuf>,
-) -> io::Result<()> {
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        let path = entry.path();
-        let file_type = entry.file_type()?;
-        if file_type.is_symlink() {
-            continue;
-        }
-        if file_type.is_dir() {
-            let name = entry.file_name();
-            if IGNORED_DIRECTORIES.iter().any(|ignored| name == *ignored)
-                || (skip_rdd && path == root.join(".rdd"))
-            {
-                continue;
-            }
-            collect_files_in(root, &path, predicate, skip_rdd, files)?;
-        } else if file_type.is_file() && predicate(&path) {
-            files.push(fs::canonicalize(path)?);
+    for entry in walk {
+        let entry = entry.map_err(io::Error::other)?;
+        if entry.file_type().is_some_and(|kind| kind.is_file()) {
+            files.push(fs::canonicalize(entry.path())?);
         }
     }
-    Ok(())
+    files.sort();
+    Ok(files)
 }
 
 fn parse_markdown_links(contents: &str) -> Vec<(String, String, usize, usize)> {
     let parser = Parser::new(contents).into_offset_iter();
     let mut links = Vec::new();
-    let mut current_link: Option<(String, String, usize, usize)> = None;
+    let mut open_links: Vec<(String, String, usize, usize)> = Vec::new();
     for (event, range) in parser {
         match event {
             Event::Start(Tag::Link { dest_url, .. })
@@ -318,15 +343,15 @@ fn parse_markdown_links(contents: &str) -> Vec<(String, String, usize, usize)> {
                     .filter(|byte| *byte == b'\n')
                     .count()
                     + 1;
-                current_link = Some((dest_url.into_string(), String::new(), line, offset));
+                open_links.push((dest_url.into_string(), String::new(), line, offset));
             }
             Event::Text(text) | Event::Code(text) => {
-                if let Some((_, label, _, _)) = &mut current_link {
+                for (_, label, _, _) in &mut open_links {
                     label.push_str(&text);
                 }
             }
             Event::End(TagEnd::Link) | Event::End(TagEnd::Image) => {
-                if let Some(link) = current_link.take() {
+                if let Some(link) = open_links.pop() {
                     links.push(link);
                 }
             }
@@ -373,9 +398,9 @@ fn resolve_link(
     let target = match fs::canonicalize(&candidate) {
         Ok(path) if path.starts_with(root) => {
             if let Some(fragment) = markdown_fragment(&destination)
-                && path.extension() == Some(OsStr::new("md"))
+                && is_markdown_file(&path)
             {
-                let contents = fs::read_to_string(&path)?;
+                let contents = read_text(&path)?.0;
                 let anchors = markdown_heading_anchors(&contents);
                 if !anchors.contains(&percent_decode(fragment)) {
                     diagnostics.push(Diagnostic::new(
@@ -433,6 +458,9 @@ fn markdown_heading_anchors(contents: &str) -> HashSet<String> {
     for (event, _) in Parser::new(contents).into_offset_iter() {
         match event {
             Event::Start(Tag::Heading { .. }) => heading = Some(String::new()),
+            Event::Html(html) | Event::InlineHtml(html) => {
+                anchors.extend(html_anchors(&html));
+            }
             Event::Text(text) | Event::Code(text) => {
                 if let Some(heading) = &mut heading {
                     heading.push_str(&text);
@@ -456,21 +484,34 @@ fn markdown_heading_anchors(contents: &str) -> HashSet<String> {
     anchors
 }
 
-fn heading_slug(heading: &str) -> String {
-    let mut slug = String::new();
-    let mut pending_separator = false;
-    for character in heading.chars().flat_map(char::to_lowercase) {
-        if character.is_alphanumeric() || matches!(character, '_' | '-') {
-            if pending_separator && !slug.is_empty() && !slug.ends_with('-') {
-                slug.push('-');
+/// Finds the values of `id` and `name` attributes in a piece of HTML.
+fn html_anchors(html: &str) -> Vec<String> {
+    let mut anchors = Vec::new();
+    for attribute in [" id=", " name="] {
+        for (index, _) in html.match_indices(attribute) {
+            let value = &html[index + attribute.len()..];
+            if let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\''))
+                && let Some((anchor, _)) = value[1..].split_once(quote)
+            {
+                anchors.push(anchor.to_owned());
             }
-            pending_separator = false;
-            slug.push(character);
-        } else if character.is_whitespace() {
-            pending_separator = true;
         }
     }
-    slug
+    anchors
+}
+
+/// Follows GitHub: drop punctuation, then turn each space into a hyphen.
+fn heading_slug(heading: &str) -> String {
+    heading
+        .trim()
+        .chars()
+        .flat_map(char::to_lowercase)
+        .filter_map(|character| match character {
+            ' ' => Some('-'),
+            '_' | '-' => Some(character),
+            _ => character.is_alphanumeric().then_some(character),
+        })
+        .collect()
 }
 
 fn is_local_link(destination: &str) -> bool {
@@ -585,6 +626,35 @@ fn validate_required_relationships(
     }
 }
 
+fn validate_index(
+    root: &Path,
+    artifacts: &[Artifact],
+    links_by_file: &HashMap<PathBuf, Vec<MarkdownLink>>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let index = root.join(".rdd/README.md");
+    let Some(links) = links_by_file.get(&index) else {
+        diagnostics.push(Diagnostic::new(index, None, "artifact index is missing"));
+        return;
+    };
+    let indexed: HashSet<_> = links
+        .iter()
+        .filter_map(|link| link.target.as_deref())
+        .collect();
+    for artifact in artifacts {
+        if !indexed.contains(artifact.path.as_path()) {
+            diagnostics.push(Diagnostic::new(
+                &artifact.path,
+                None,
+                format!(
+                    "{} is not linked from the index `.rdd/README.md`",
+                    artifact.id
+                ),
+            ));
+        }
+    }
+}
+
 fn validate_artifact_link_labels(
     artifacts: &[Artifact],
     links_by_file: &HashMap<PathBuf, Vec<MarkdownLink>>,
@@ -626,10 +696,10 @@ fn validate_artifact_link_labels(
 
 fn validate_source_references(
     root: &Path,
-    requirement_ids: &HashSet<&str>,
+    traceable_ids: &HashSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> io::Result<()> {
-    for path in collect_files(root, is_text_file_candidate, true)? {
+    for path in collect_files(root, true)? {
         let bytes = fs::read(&path)?;
         if bytes.contains(&0) {
             continue;
@@ -637,7 +707,7 @@ fn validate_source_references(
         let Ok(contents) = String::from_utf8(bytes) else {
             continue;
         };
-        let is_markdown = path.extension() == Some(OsStr::new("md"));
+        let is_markdown = is_markdown_file(&path);
         let mut markdown_fence: Option<(u8, usize)> = None;
         for (line_index, line) in contents.lines().enumerate() {
             if is_markdown {
@@ -667,53 +737,28 @@ fn validate_source_references(
                     continue;
                 }
             }
-            let mut search_from = 0;
-            while let Some(relative_position) = line[search_from..].find(TRACE_MARKER_PREFIX) {
-                let marker_start = search_from + relative_position;
-                let has_identifier_prefix = marker_start > 0
-                    && line[..marker_start]
-                        .chars()
-                        .next_back()
-                        .is_some_and(|character| {
-                            character.is_ascii_alphanumeric() || character == '_'
-                        });
-                if has_identifier_prefix || !is_comment_marker(&path, line, marker_start) {
-                    search_from = marker_start + TRACE_MARKER_PREFIX.len();
-                    if search_from >= line.len() {
-                        break;
-                    }
+            for (marker_start, _) in line.match_indices(TRACE_MARKER_PREFIX) {
+                let declaration = line[marker_start + TRACE_MARKER_PREFIX.len()..].trim_start();
+                if !is_trace_marker(line, marker_start, declaration, is_markdown) {
                     continue;
                 }
-                let mut remainder = &line[marker_start + TRACE_MARKER_PREFIX.len()..];
-                let whitespace = remainder.len() - remainder.trim_start().len();
-                remainder = &remainder[whitespace..];
-                let token_len = remainder
-                    .find(|character: char| {
-                        !(character.is_ascii_alphanumeric() || character == '-')
-                    })
-                    .unwrap_or(remainder.len());
-                let id = &remainder[..token_len];
-                if !is_requirement_id(id) {
+                let ids = declared_ids(declaration);
+                if ids.is_empty() {
                     diagnostics.push(Diagnostic::new(
                         &path,
                         Some(line_index + 1),
-                        "trace marker must use the stable requirement ID format defined by REQ-0009",
-                    ));
-                } else if !requirement_ids.contains(id) {
-                    diagnostics.push(Diagnostic::new(
-                        &path,
-                        Some(line_index + 1),
-                        format!("trace marker references unknown requirement {id}"),
+                        "trace marker must name a requirement or ADR, such as `REQ-0001`",
                     ));
                 }
-                let advance = if token_len == 0 {
-                    remainder.chars().next().map_or(1, char::len_utf8)
-                } else {
-                    token_len
-                };
-                search_from = marker_start + TRACE_MARKER_PREFIX.len() + whitespace + advance;
-                if search_from >= line.len() {
-                    break;
+                for id in ids {
+                    let message = if !is_traceable_id(id) {
+                        format!("trace marker must name a requirement or ADR, not `{id}`")
+                    } else if !traceable_ids.contains(id) {
+                        format!("trace marker references unknown artifact {id}")
+                    } else {
+                        continue;
+                    };
+                    diagnostics.push(Diagnostic::new(&path, Some(line_index + 1), message));
                 }
             }
         }
@@ -721,20 +766,73 @@ fn validate_source_references(
     Ok(())
 }
 
-fn is_comment_marker(path: &Path, line: &str, marker_start: usize) -> bool {
-    let prefix = line[..marker_start].trim_start();
-    let comment_prefixes: &[&str] = if path.extension() == Some(OsStr::new("md")) {
+/// Decides whether marker text is a declaration, as REQ-0009 defines it.
+fn is_trace_marker(line: &str, marker_start: usize, declaration: &str, is_markdown: bool) -> bool {
+    let before = &line[..marker_start];
+    if before
+        .chars()
+        .next_back()
+        .is_some_and(|character| character.is_ascii_alphanumeric() || character == '_')
+    {
+        return false;
+    }
+    let comment_tokens: &[&str] = if is_markdown {
         &["<!--"]
     } else {
         &["//", "#", "--", "/*", "*", "<!--", ";", "*>"]
     };
-    comment_prefixes
-        .iter()
-        .any(|comment_prefix| prefix.starts_with(comment_prefix))
+
+    let text = before.trim();
+    if comment_tokens.iter().any(|token| text.starts_with(token)) {
+        return true;
+    }
+    // A comment after code: the token stands alone directly before the marker.
+    if text
+        .rsplit(char::is_whitespace)
+        .next()
+        .is_some_and(|word| comment_tokens.contains(&word))
+    {
+        return true;
+    }
+    // A docstring line. Unlike a comment, it must already look like an ID, so
+    // that a configuration key with the same name is left alone.
+    let is_docstring = matches!(text, "" | "\"\"\"" | "\'\'\'");
+    !is_markdown && is_docstring && looks_like_artifact_id(first_word(declaration))
 }
 
-fn is_requirement_id(id: &str) -> bool {
+/// Reads the IDs after a marker. Commas and spaces separate them, a criterion
+/// such as `AC-1` may follow an ID, and any other word ends the list.
+fn declared_ids(declaration: &str) -> Vec<&str> {
+    let mut ids = Vec::new();
+    let mut rest = declaration;
+    loop {
+        rest = rest.trim_start_matches([',', ' ', '\t']);
+        let word = first_word(rest);
+        if looks_like_artifact_id(word) {
+            ids.push(word);
+        } else if !(word.starts_with("AC-") && !ids.is_empty()) {
+            return ids;
+        }
+        rest = &rest[word.len()..];
+    }
+}
+
+fn first_word(text: &str) -> &str {
+    let end = text
+        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+        .unwrap_or(text.len());
+    &text[..end]
+}
+
+fn looks_like_artifact_id(word: &str) -> bool {
+    ["G-", "REQ-", "ADR-"]
+        .iter()
+        .any(|prefix| word.starts_with(prefix))
+}
+
+fn is_traceable_id(id: &str) -> bool {
     id.strip_prefix("REQ-")
+        .or_else(|| id.strip_prefix("ADR-"))
         .is_some_and(|sequence| sequence.len() == 4 && sequence.bytes().all(|b| b.is_ascii_digit()))
 }
 
@@ -792,6 +890,11 @@ mod tests {
             )
             .unwrap();
             fs::write(
+                root.join(".rdd/README.md"),
+                "[G-0001](goals/G-0001-test-goal.md)\n[REQ-0001](requirements/REQ-0001-test.md)\n[ADR-0001](adrs/ADR-0001-test.md)\n",
+            )
+            .unwrap();
+            fs::write(
                 root.join("tests/check.rs"),
                 "// RDD: REQ-0001\nfn check() {}\n",
             )
@@ -835,7 +938,7 @@ mod tests {
         assert!(
             diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.message.contains("unknown requirement REQ-9999"))
+                .any(|diagnostic| diagnostic.message.contains("unknown artifact REQ-9999"))
         );
     }
 
@@ -849,11 +952,11 @@ mod tests {
         .unwrap();
 
         let diagnostics = validate(&fixture.root).unwrap();
-        assert!(
-            diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.message.contains("stable requirement ID format"))
-        );
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .message
+                .contains("must name a requirement or ADR")
+        }));
     }
 
     #[test]
@@ -868,7 +971,7 @@ mod tests {
 
         let diagnostics = validate(&fixture.root).unwrap();
         assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.message.contains("unknown requirement REQ-9999")
+            diagnostic.message.contains("unknown artifact REQ-9999")
                 && diagnostic.path.ends_with("docs/trace.md")
         }));
     }
@@ -1049,6 +1152,9 @@ mod tests {
         )
         .unwrap();
 
+        let mut index = fs::read_to_string(fixture.root.join(".rdd/README.md")).unwrap();
+        index.push_str("[G-0002](goals/G-0002-new.md)\n");
+        fs::write(fixture.root.join(".rdd/README.md"), index).unwrap();
         assert!(validate(&fixture.root).unwrap().is_empty());
     }
 
@@ -1086,6 +1192,167 @@ mod tests {
                 "{expected}"
             );
         }
+    }
+
+    /// Validates a valid project after adding or replacing the given files.
+    fn messages_with(files: &[(&str, &[u8])]) -> Vec<String> {
+        let fixture = Fixture::new();
+        for (path, contents) in files {
+            let path = fixture.root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
+        }
+        validate(&fixture.root)
+            .unwrap()
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    }
+
+    #[test]
+    fn checks_markers_in_trailing_comments_and_docstrings() {
+        for source in [
+            "run(); // @: REQ-9999\n",
+            "run()  # @: REQ-9999\n",
+            "\"\"\"RDD: REQ-9999\"\"\"\n",
+            "\"\"\"\nRDD: REQ-9999\n\"\"\"\n",
+            "    '''RDD: REQ-9999\n",
+        ] {
+            let source = source.replace('@', "RDD");
+            assert_eq!(
+                messages_with(&[("src/a.py", source.as_bytes())]),
+                ["trace marker references unknown artifact REQ-9999"],
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn ignores_marker_text_in_strings_and_configuration() {
+        for source in [
+            "let text = \"// RDD: REQ-9999\";\n",
+            "let text = \"a\\n# RDD: REQ-9999\";\n",
+            "print(\"RDD: REQ-9999\")\n",
+            "RDD: enabled\n",
+        ] {
+            assert!(
+                messages_with(&[("src/a.txt", source.as_bytes())]).is_empty(),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn checks_every_id_in_a_marker() {
+        for ids in [
+            "REQ-0001, REQ-9999",
+            "REQ-0001 REQ-9999",
+            "REQ-0001 AC-1, REQ-9999",
+            "ADR-0001, REQ-9999 explained",
+        ] {
+            assert_eq!(
+                messages_with(&[("src/a.rs", format!("// {}: {ids}\n", "RDD").as_bytes())]),
+                ["trace marker references unknown artifact REQ-9999"],
+                "{ids}"
+            );
+        }
+    }
+
+    #[test]
+    fn markers_can_name_an_adr_but_not_a_goal() {
+        assert!(messages_with(&[("src/a.rs", b"// RDD: ADR-0001\n")]).is_empty());
+        assert_eq!(
+            messages_with(&[("src/a.rs", b"// RDD: ADR-9999\n")]),
+            ["trace marker references unknown artifact ADR-9999"]
+        );
+        assert_eq!(messages_with(&[("src/a.rs", b"// RDD: G-0001\n")]).len(), 1);
+    }
+
+    #[test]
+    fn requires_every_artifact_in_the_index() {
+        assert_eq!(
+            messages_with(&[(".rdd/README.md", b"[G-0001](goals/G-0001-test-goal.md)\n")]),
+            [
+                "ADR-0001 is not linked from the index `.rdd/README.md`",
+                "REQ-0001 is not linked from the index `.rdd/README.md`"
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_a_missing_index_once() {
+        let fixture = Fixture::new();
+        fs::remove_file(fixture.root.join(".rdd/README.md")).unwrap();
+        let diagnostics = validate(&fixture.root).unwrap();
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].message, "artifact index is missing");
+    }
+
+    #[test]
+    fn reports_artifacts_in_subdirectories() {
+        assert_eq!(
+            messages_with(&[(".rdd/requirements/auth/REQ-0002-login.md", b"# Login\n")]),
+            ["artifact must be directly inside `.rdd/requirements`, not in a subdirectory"]
+        );
+    }
+
+    #[test]
+    fn checks_links_around_images() {
+        assert_eq!(
+            messages_with(&[("README.md", b"[![badge](tests/check.rs)](missing.md)\n")]),
+            ["local link target does not exist: missing.md"]
+        );
+    }
+
+    #[test]
+    fn continues_past_files_that_are_not_utf8() {
+        assert_eq!(
+            messages_with(&[("old.md", b"caf\xe9 [a](missing.md)\n")]),
+            ["local link target does not exist: missing.md"]
+        );
+        let artifact: Vec<u8> = REQUIREMENT
+            .replace("It works", "It w@rks")
+            .bytes()
+            .map(|byte| if byte == b'@' { 0xe9 } else { byte })
+            .collect();
+        assert_eq!(
+            messages_with(&[(".rdd/requirements/REQ-0001-test.md", &artifact)]),
+            ["artifact must be valid UTF-8"]
+        );
+    }
+
+    #[test]
+    fn accepts_artifacts_with_a_byte_order_mark() {
+        let artifact = format!("\u{feff}{REQUIREMENT}");
+        assert!(requirement_messages(&artifact).is_empty());
+    }
+
+    #[test]
+    fn skips_git_ignored_files_but_not_artifacts() {
+        let broken = b"[a](missing.md)\n";
+        assert!(
+            messages_with(&[
+                (".gitignore", b".venv/\n"),
+                (".venv/x/README.md", broken),
+                (".venv/x/a.py", b"# RDD: REQ-9999\n"),
+            ])
+            .is_empty()
+        );
+        assert_eq!(
+            messages_with(&[(".gitignore", b".rdd/\n"), (".rdd/notes.md", broken)]),
+            ["local link target does not exist: missing.md"]
+        );
+    }
+
+    #[test]
+    fn accepts_heading_links_as_github_generates_them() {
+        let page = "# A & B\n\n## Foo - bar\n\n## C++ / `code_name`\n\n<a id=\"here\"></a>\n\n[1](#a--b) [2](#foo---bar) [3](#c--code_name) [4](#here)\n";
+        let messages = messages_with(&[("README.md", page.as_bytes())]);
+        assert!(messages.is_empty(), "{messages:?}");
+        assert_eq!(
+            messages_with(&[("README.md", b"# A & B\n\n[1](#a-b)\n")]).len(),
+            1
+        );
     }
 
     #[test]
@@ -1152,6 +1419,9 @@ mod tests {
             "# G-0002: Old\n\n## Status\n\nSuperseded by [G-0001](G-0001-test-goal.md)\n",
         )
         .unwrap();
+        let mut index = fs::read_to_string(fixture.root.join(".rdd/README.md")).unwrap();
+        index.push_str("[G-0002](goals/G-0002-old.md)\n");
+        fs::write(fixture.root.join(".rdd/README.md"), index).unwrap();
         assert!(validate(&fixture.root).unwrap().is_empty());
     }
 
