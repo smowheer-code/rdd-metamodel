@@ -2,6 +2,10 @@
 
 Define a practical, language-neutral model and set of practices for Requirements-Driven Development that make intent, requirements, architectural decisions, and implementation traceable without unnecessary duplication, and that work well with AI-assisted development.
 
+## Status
+
+Proposed
+
 ## Success criteria
 
 - A developer new to RDD can use the tutorial to identify which artifacts to create, what belongs in each, and how to follow their relationships to implementation evidence.
@@ -16,3 +20,5 @@ Define a practical, language-neutral model and set of practices for Requirements
 - [REQ-0004: Structural validation](../requirements/REQ-0004-structural-validation.md)
 - [REQ-0005: Semantic validation](../requirements/REQ-0005-semantic-validation.md)
 - [REQ-0006: RDD-aware semantic review skill](../requirements/REQ-0006-semantic-review-skill.md)
+- [REQ-0011: Visible approval status](../requirements/REQ-0011-approval-status.md)
+- [REQ-0012: Acceptance criteria and open questions](../requirements/REQ-0012-acceptance-criteria.md)

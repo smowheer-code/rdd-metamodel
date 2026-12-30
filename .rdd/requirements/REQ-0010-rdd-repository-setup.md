@@ -12,12 +12,24 @@ requirements from implementation details, and ask the user when intent or a
 material constraint is ambiguous. Setup shall not invent project-specific
 goals or requirements.
 
+## Status
+
+Proposed
+
 ## Goal
 
 [G-0004: Make RDD straightforward to adopt](../goals/G-0004-rdd-adoption.md)
 
+## Acceptance criteria
+
+- AC-1: Setup in an empty repository installs valid conventions and creates no goals, requirements, or ADRs.
+- AC-2: Setup leaves existing files unchanged and names the conflict.
+- AC-3: Setup can be completed in a repository that already has an `AGENTS.md`.
+- AC-4: An AI collaborator following the installed instructions asks about ambiguous intent and records requirement changes.
+
 ## Verification
 
-- [RDD setup guide](../../docs/rdd-setup.md)
-- [Setup script](../../scripts/setup-rdd.sh)
-- [Reusable setup templates](../../templates/rdd/.rdd/README.md)
+- AC-1: Test `setup_installs_a_valid_project_without_artifacts` in [setup tests](../../tests/setup.rs)
+- AC-2: Test `setup_does_not_overwrite_existing_files` in [setup tests](../../tests/setup.rs)
+- AC-3: Unverified: known failure. Setup stops whenever the file exists, even after the guidance has been merged.
+- AC-4: Unverified: no trial with an AI collaborator has been recorded.

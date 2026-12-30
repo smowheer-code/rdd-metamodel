@@ -4,6 +4,10 @@ Make it practical for a new repository to adopt this metamodel consistently
 with a minimal, repeatable setup, including AI guidance that keeps project
 requirements aligned with requested changes.
 
+## Status
+
+Proposed
+
 ## Success criteria
 
 - A repository can install the reusable RDD conventions and AI guidance from a

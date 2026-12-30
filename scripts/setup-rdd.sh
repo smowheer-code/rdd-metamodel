@@ -15,6 +15,7 @@ AGENTS.md
 .github/instructions/rdd.instructions.md
 .github/skills/rdd-semantic-check/SKILL.md
 .rdd/README.md
+.rdd/MODEL.md
 .rdd/goals/.gitkeep
 .rdd/requirements/.gitkeep
 .rdd/adrs/.gitkeep

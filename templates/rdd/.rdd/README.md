@@ -13,16 +13,9 @@ to this project; do not copy example artifacts from the RDD metamodel project.
 
 ## Conventions
 
-- Keep one artifact per Markdown file. Use IDs such as `G-0001`,
-  `REQ-0001`, and `ADR-0001`, with independent four-digit sequences per type.
-- Use a first-level heading starting with the ID and link related artifacts
-  with relative Markdown links. Goal-requirement links are reciprocal. Avoid
-  duplicating artifact content.
-- Each requirement links to its goal before `## Verification`. Include
-  relative evidence links or an `Unverified:` rationale.
-- Update this file's index when adding goals, requirements, or ADRs.
-- Keep the core model language-neutral. Use project documentation for
-  language- or platform-specific practices.
+[MODEL.md](MODEL.md) defines the artifact format, statuses, evidence records,
+and relationships. Update the index below when adding an artifact, and keep
+language- or platform-specific practices in project documentation.
 
 ## Goals
 
