@@ -4,7 +4,7 @@ Define a practical, language-neutral model and set of practices for Requirements
 
 ## Status
 
-Proposed
+Approved by Smowheer on 2026-12-31
 
 ## Success criteria
 
