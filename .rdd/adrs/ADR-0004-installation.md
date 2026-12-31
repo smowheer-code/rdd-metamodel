@@ -24,7 +24,7 @@ installed. The metamodel publishes no compiled programs yet.
 
 - One command installs and upgrades, and assistants load the rules by themselves.
 - Rules and checker always come from the same revision.
-- Checking needs Rust, and the first run takes about a minute.
+- Checking needs Git and Rust, and the first run takes about a minute.
 - Setup needs a full Git clone.
 
 ## Alternatives considered

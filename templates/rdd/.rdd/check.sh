@@ -17,9 +17,16 @@ if [ ! -x "$checker" ]; then
         exit 3
     fi
     echo "Building the RDD checker (first run only)..." >&2
-    # Build outside the project, so that its Rust settings do not apply.
-    (cd / && cargo install --quiet --locked --git "$source_url" --rev "$revision" \
-        --root "$cache" rdd-checker) >&2
+    source=$(mktemp -d)
+    trap 'rm -rf "${source:?}"' EXIT
+    # Git fetches the source because Cargo cannot read SHA-256 repositories.
+    # Building outside the project keeps the project's Rust settings out.
+    git clone --quiet "$source_url" "$source/rdd-metamodel"
+    git -C "$source/rdd-metamodel" checkout --quiet --detach "$revision"
+    (cd "$source/rdd-metamodel" && CARGO_TARGET_DIR="$source/target" \
+        cargo install --quiet --locked --path . --root "$cache") >&2
+    rm -rf "${source:?}"
+    trap - EXIT
 fi
 
 exec "$checker" "$@" "$root"
