@@ -4,7 +4,7 @@ Create a clear, practical tutorial that helps readers understand Requirements-Dr
 
 ## Status
 
-Proposed
+Approved by Smowheer on 2026-12-31
 
 ## Success criteria
 

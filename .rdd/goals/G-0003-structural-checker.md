@@ -4,7 +4,7 @@ Provide a practical command-line tool that helps project teams keep RDD artifact
 
 ## Status
 
-Proposed
+Approved by Smowheer on 2026-12-31
 
 ## Requirements
 

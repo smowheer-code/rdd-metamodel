@@ -6,7 +6,7 @@ requirements aligned with requested changes.
 
 ## Status
 
-Proposed
+Approved by Smowheer on 2026-12-31
 
 ## Success criteria
 
