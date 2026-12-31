@@ -18,8 +18,9 @@ here instead of restating it. `rdd-checker` enforces the rules marked
 | Requirement | What must be true? | `.rdd/requirements/REQ-0001-name.md` |
 | ADR | Which significant choice did we make, and why? | `.rdd/adrs/ADR-0001-name.md` |
 
-Each file holds one artifact. Its first heading starts with its ID, such as
-`# REQ-0001: Save an item` **(checked)**. Sections are second-level headings.
+Each file holds one artifact, directly inside its directory **(checked)**. Its
+first heading starts with its ID, such as `# REQ-0001: Save an item`
+**(checked)**. Sections are second-level headings.
 
 | Section | Goal | Requirement | ADR |
 | --- | --- | --- | --- |
@@ -108,7 +109,7 @@ is for semantic review.
 - A goal may exist before it has requirements.
 - An ADR links to at least one goal or requirement that it serves **(checked)**.
 - Relationships are relative Markdown links. Link to content; do not copy it.
-- Every artifact is listed in `.rdd/README.md`.
+- Every artifact is linked from the index in `.rdd/README.md` **(checked)**.
 
 ## Change
 

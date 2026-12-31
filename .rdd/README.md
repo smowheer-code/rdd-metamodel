@@ -42,5 +42,5 @@ This directory contains the source-of-truth artifacts for the RDD model develope
 [MODEL.md](MODEL.md) defines the artifact format, statuses, evidence records, and relationships. In addition, for this repository:
 
 - Keep the core model language-neutral. Put language-specific conventions in separate documentation as they are established.
-- Source and test comments may use `RDD: REQ-0001` markers to link implementation to requirements, as defined by [REQ-0009](requirements/REQ-0009-source-trace-references.md).
+- Source and test comments may use `RDD: REQ-0001` markers to link implementation to requirements and ADRs, as defined by [REQ-0009](requirements/REQ-0009-source-trace-references.md).
 - `MODEL.md`, the AI instructions, and the semantic check skill are also installed by the setup script. Change the copies under `templates/rdd/` in the same commit; a test compares them.

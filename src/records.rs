@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
-use crate::{Artifact, ArtifactKind, Diagnostic, MarkdownLink};
+use crate::{Artifact, ArtifactKind, Diagnostic, MarkdownLink, read_text};
 
 const STATUS: &str = "Status";
 const CRITERIA: &str = "Acceptance criteria";
@@ -52,7 +52,7 @@ pub(crate) fn validate_records(
         .collect();
 
     for artifact in artifacts {
-        let contents = fs::read_to_string(&artifact.path)?;
+        let contents = read_text(&artifact.path)?.0;
         let sections = parse_sections(&contents);
         let mut checker = Checker {
             root,

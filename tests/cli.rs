@@ -35,6 +35,11 @@ impl Fixture {
             "# ADR-0001: Test decision\n\n## Status\n\nProposed\n\n## Related\n\n[REQ-0001](../requirements/REQ-0001-test.md)\n",
         )
         .unwrap();
+        fs::write(
+            root.join(".rdd/README.md"),
+            "[G-0001](goals/G-0001-test-goal.md)\n[REQ-0001](requirements/REQ-0001-test.md)\n[ADR-0001](adrs/ADR-0001-test.md)\n",
+        )
+        .unwrap();
         fs::write(root.join("tests/check.rs"), "fn check() {}\n").unwrap();
         Self { root }
     }
@@ -73,9 +78,8 @@ fn exits_nonzero_for_structural_errors() {
 
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(
-            "tests/check.rs:1: error: trace marker references unknown requirement REQ-9999"
-        )
+        String::from_utf8_lossy(&output.stderr)
+            .contains("tests/check.rs:1: error: trace marker references unknown artifact REQ-9999")
     );
 }
 

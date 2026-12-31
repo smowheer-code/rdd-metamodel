@@ -107,10 +107,13 @@ fn tutorial_artifacts_are_valid() {
         .map(|rest| rest.split("```").next().unwrap())
         .collect();
     assert_eq!(examples.len(), paths.len());
+    let mut index = String::new();
     for (path, example) in paths.iter().zip(examples) {
         assert!(tutorial.contains(path), "{path}");
         fs::write(project.0.join(".rdd").join(path), example).unwrap();
+        index.push_str(&format!("- [artifact]({path})\n"));
     }
+    fs::write(project.0.join(".rdd/README.md"), index).unwrap();
 
     assert_eq!(messages(&project.0), Vec::<String>::new());
 }
