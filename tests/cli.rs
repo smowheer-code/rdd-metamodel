@@ -90,3 +90,48 @@ fn rejects_extra_arguments_after_help() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Usage:"));
 }
+
+#[test]
+fn status_lists_what_needs_a_person() {
+    let fixture = Fixture::new();
+    let requirements = fixture.root.join(".rdd/requirements");
+    fs::write(
+        requirements.join("REQ-0002-approved.md"),
+        "# REQ-0002: Approved\n\n## Status\n\nApproved by Ada on 2026-01-31\n\n## Open questions\n\n- Which users?\n\n## Verification\n\n- AC-1: Test `x` in y\n- AC-2: Unverified: needs a phone.\n",
+    )
+    .unwrap();
+    fs::write(
+        requirements.join("REQ-0003-dropped.md"),
+        "# REQ-0003: Dropped\n\n## Status\n\nDropped: unused\n\n## Open questions\n\n- Hidden?\n",
+    )
+    .unwrap();
+
+    let output = checker()
+        .arg("--status")
+        .arg(&fixture.root)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "# RDD overview
+
+3 of 4 current artifacts await approval.
+
+## Awaiting approval
+
+- G-0001: Test goal
+- REQ-0001: Test requirement
+- ADR-0001: Test decision
+
+## Open questions
+
+- REQ-0002: Which users?
+
+## Unverified criteria
+
+- REQ-0002 AC-2: needs a phone.
+"
+    );
+}

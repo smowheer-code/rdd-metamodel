@@ -13,11 +13,16 @@ Proposed
 - A repository can install the reusable RDD conventions and AI guidance from a
   checked-out revision without copying this repository's project-specific
   artifacts.
-- Setup preserves existing files and makes collisions explicit.
+- Setup and upgrades keep what the project wrote and report anything that needs
+  a decision.
+- After setup, the development loop works without instructions added elsewhere,
+  and checks run without anyone having to remember them.
 - AI collaborators update requirements for clear behavior or constraint
   changes, and ask the project owner when intent is ambiguous rather than
   inventing project requirements.
 
 ## Requirements
 
-- [REQ-0010: Repeatable RDD repository setup and AI guidance](../requirements/REQ-0010-rdd-repository-setup.md)
+- [REQ-0010: Repeatable RDD repository setup and upgrade](../requirements/REQ-0010-rdd-repository-setup.md)
+- [REQ-0014: Installed development loop](../requirements/REQ-0014-development-loop.md)
+- [REQ-0015: Automatic checks and overview](../requirements/REQ-0015-automatic-checks.md)

@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The setup tests install earlier revisions and upgrade them.
+          fetch-depth: 0
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Check this repository's artifacts
+        run: sh .rdd/check.sh
+      - name: Install into an empty project and run its check
+        run: |
+          project=$(mktemp -d)
+          (cd "$project" && sh "$GITHUB_WORKSPACE/scripts/setup-rdd.sh")
+          RDD_METAMODEL_URL="file://$GITHUB_WORKSPACE" sh "$project/.rdd/check.sh"
+      - name: Show what needs a person
+        if: always()
+        run: sh .rdd/check.sh --status >> "$GITHUB_STEP_SUMMARY"

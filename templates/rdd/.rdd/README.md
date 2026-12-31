@@ -13,9 +13,10 @@ to this project; do not copy example artifacts from the RDD metamodel project.
 
 ## Conventions
 
-[MODEL.md](MODEL.md) defines the artifact format, statuses, evidence records,
-and relationships. Update the index below when adding an artifact, and keep
-language- or platform-specific practices in project documentation.
+[MODEL.md](MODEL.md) defines the artifact format, and [WORKFLOW.md](WORKFLOW.md)
+how work moves from a request to a verified change. Update the index below when
+adding an artifact, and keep language- or platform-specific practices in project
+documentation.
 
 ## Goals
 
@@ -28,10 +29,3 @@ Add links here as requirements are created.
 ## ADRs
 
 Add links here as ADRs are created.
-
-## AI collaboration
-
-Follow `.github/instructions/rdd.instructions.md`. Record requirements when
-requested work changes externally observable behavior or project constraints.
-Ask the user when intended behavior or a material constraint is ambiguous;
-never invent project intent to populate these directories.
