@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use ignore::WalkBuilder;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
+mod overview;
 mod records;
+
+pub use overview::overview;
 
 /// Directories that are never scanned, even when Git does not ignore them.
 const IGNORED_DIRECTORIES: &[&str] = &[".git", "build", "dist", "node_modules", "target", "vendor"];

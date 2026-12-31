@@ -1,61 +1,92 @@
-# Set up RDD in another repository
+# Set up or upgrade RDD in a project
 
-This repository provides a small, repeatable bootstrap for applying its
-project-neutral RDD conventions in a new repository. The setup installs:
+One script installs RDD in a repository and also upgrades it. Afterwards, AI
+assistants that work in that repository follow the RDD workflow without extra
+project instructions, and a check runs on every pull request.
 
-- `.rdd/MODEL.md`, which defines the artifact format, and starter templates for
-  goals, requirements, and ADRs;
-- persistent `AGENTS.md` and GitHub Copilot instructions that keep
-  requirements synchronized with behavior changes;
-- the RDD semantic-review skill.
+## Install or upgrade with an AI assistant
 
-It does not copy this repository's own goals, requirements, ADRs, Rust checker,
-or project-specific implementation. It does not invent an initial goal: the
-new repository's owner supplies and approves project intent.
+Ask an assistant that is working in your repository:
 
-## AI-assisted setup
+> Set up or upgrade RDD in this repository from
+> `https://github.com/smowheer/rdd-metamodel`. Follow its `docs/rdd-setup.md`,
+> do the steps the setup script lists under "Next", and open a pull request.
 
-In the new repository, ask an AI coding agent:
+## Install or upgrade by hand
 
-> Set up RDD in this repository using `smowheer/rdd-metamodel`. Follow its
-> `docs/rdd-setup.md`, use a specific commit or tag of the metamodel, and run
-> its `scripts/setup-rdd.sh` from this repository's root. Do not copy the
-> metamodel's project-specific artifacts. If this repository already has
-> overlapping agent instructions, integrate rather than overwrite them. After
-> setup, help me identify the initial project goal; ask focused questions
-> instead of inventing intent.
-
-The agent should read this guide from the selected metamodel revision, clone
-that revision to a temporary directory, and execute its setup script with the
-new repository as the current working directory. Record the selected commit or
-tag in the setup change so the source of the installed templates is known.
-
-## Manual setup
-
-From the new repository's root, run the script from a checked-out copy of this
-repository. Replace `YOUR_COMMIT_OR_TAG` with the reviewed metamodel revision:
+From the root of your repository:
 
 ```sh
-RDD_METAMODEL_REF=YOUR_COMMIT_OR_TAG
 git clone https://github.com/smowheer/rdd-metamodel.git /tmp/rdd-metamodel
-git -C /tmp/rdd-metamodel checkout "$RDD_METAMODEL_REF"
-scripts_path=/tmp/rdd-metamodel/scripts/setup-rdd.sh
-"$scripts_path"
+sh /tmp/rdd-metamodel/scripts/setup-rdd.sh
 ```
 
-The script copies only the reusable files under `templates/rdd/`. It refuses
-to overwrite any destination file; if a path already exists, merge the relevant
-guidance manually and rerun after resolving the collision. It creates no
-project-specific artifacts.
+Use a full clone, not a shallow one: the script uses the history to tell files
+you changed from files an earlier version installed. To install a particular
+version, check it out in the clone first. Then do what the script lists under
+"Next", and commit the result.
 
-## After bootstrap
+## What is installed
 
-1. Review `AGENTS.md` and `.github/instructions/rdd.instructions.md` to ensure
-   they complement the repository's existing agent configuration.
-2. Work with the repository owner to define an initial goal, and set
-   its status to approved once they confirm the wording. Create requirements only for agreed behavior and constraints; leave unrelated
-   artifact directories empty.
-3. Link artifacts, update `.rdd/README.md`, and add verification evidence as
-   implementation proceeds.
-4. Use the installed semantic-review skill for RDD alignment reviews. Add
-   deterministic structural validation where it fits the project's toolchain.
+| File | Purpose | On upgrade |
+| --- | --- | --- |
+| `AGENTS.md`, `CLAUDE.md` | The rules AI assistants load at the start of every task | Only the block between the `rdd-begin` and `rdd-end` markers is replaced |
+| `.rdd/WORKFLOW.md`, `.rdd/MODEL.md`, `.rdd/templates/` | The workflow, the artifact format, and starting points | Replaced |
+| `.claude/skills/rdd-semantic-check/` | The procedure for a semantic review | Replaced |
+| `.rdd/check.sh`, `.github/workflows/rdd.yml` | The checker, locally and on pull requests | Replaced |
+| `.rdd/README.md`, `.rdd/goals/`, `.rdd/requirements/`, `.rdd/adrs/` | Your index and artifacts | Never replaced |
+
+If you changed a file that is replaced, your copy is kept next to it as
+`*.rdd-old`. Keep your own rules outside RDD's files and markers.
+
+Claude Code reads `CLAUDE.md`, which imports `AGENTS.md`. GitHub Copilot and
+many other assistants read `AGENTS.md` themselves. An assistant that reads
+neither needs one line in its own instructions: "Follow `AGENTS.md`."
+
+`.rdd/check.sh` contains the installed revision and builds the checker from
+exactly that revision. The first run needs Rust and takes about a minute; later
+runs use the cached program. Without Rust the script says that nothing was
+checked. GitHub's hosted runners include Rust. On another CI service, run
+`sh .rdd/check.sh` there.
+
+## Block merging and publishing
+
+A failed check does not block anything until you say so:
+
+- **Merging:** in the repository's rules for the main branch, make the `check`
+  job a required status check.
+- **Publishing:** let the job that deploys depend on the check. In a GitHub
+  Actions workflow:
+
+  ```yaml
+  jobs:
+    rdd:
+      uses: ./.github/workflows/rdd.yml
+    deploy:
+      needs: [rdd, test] # "test" stands for the project's own test job
+  ```
+
+## Migrate artifacts from an older format
+
+The first version had no approval status, acceptance criteria, or records per
+criterion, so `sh .rdd/check.sh` reports such artifacts after an upgrade.
+Migrate them in the same pull request:
+
+1. Add `## Status` with `Proposed` to every goal, requirement, and ADR. An
+   earlier "Accepted" becomes `Proposed` too, unless the project records who
+   accepted it and when.
+2. Turn what each requirement already says into `## Acceptance criteria`. Do not
+   add new behavior while doing so.
+3. For each criterion, find the test that shows it and name it in a `Test`
+   record. Where there is none, write `Unverified:` with the reason. Do not turn
+   an old evidence link into a record without reading it.
+4. Link each ADR to the goal or requirement it serves, and list every artifact
+   in the index.
+5. Run `sh .rdd/check.sh` until it passes.
+6. Ask the owner to read and approve the artifacts.
+   `sh .rdd/check.sh --status` lists them.
+
+## After the first installation
+
+Ask the assistant to help you write the first goal. Then describe the changes
+you want in plain words; [WORKFLOW.md](../.rdd/WORKFLOW.md) covers the rest.

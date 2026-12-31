@@ -1,16 +1,13 @@
-# REQ-0010: Repeatable RDD repository setup and AI guidance
+# REQ-0010: Repeatable RDD repository setup and upgrade
 
-The metamodel shall provide a repeatable, language-neutral way to install its
-project-neutral RDD conventions, artifact templates, and persistent AI
-instructions in another repository without copying the metamodel's
-project-specific artifacts.
+The metamodel shall provide one language-neutral command that installs its
+project-neutral conventions, templates, AI instructions, and checks in another
+repository, and that upgrades an earlier installation.
 
-The setup shall not overwrite existing files. Persistent AI instructions shall
-direct collaborators to keep requirements synchronized with changes to
-externally observable behavior or project constraints, distinguish
-requirements from implementation details, and ask the user when intent or a
-material constraint is ambiguous. Setup shall not invent project-specific
-goals or requirements.
+Setup shall not lose anything the project wrote. It may add a marked block to a
+shared file and replace files that belong to RDD. It shall not copy this
+repository's own artifacts or invent goals and requirements. It shall record the
+installed revision.
 
 ## Status
 
@@ -23,13 +20,19 @@ Proposed
 ## Acceptance criteria
 
 - AC-1: Setup in an empty repository installs valid conventions and creates no goals, requirements, or ADRs.
-- AC-2: Setup leaves existing files unchanged and names the conflict.
-- AC-3: Setup can be completed in a repository that already has an `AGENTS.md`.
-- AC-4: An AI collaborator following the installed instructions asks about ambiguous intent and records requirement changes.
+- AC-2: Setup keeps the existing content of `AGENTS.md` and `CLAUDE.md` and adds the RDD instructions to it.
+- AC-3: Running setup again changes nothing.
+- AC-4: Setup upgrades every earlier published version, removes files that are no longer used, and keeps the project's artifacts and index.
+- AC-5: A locally changed file that setup replaces is kept as a copy and reported.
+- AC-6: Setup stops before writing anything if a file would be written outside the project.
+- AC-7: The installed files name the revision they came from.
 
 ## Verification
 
 - AC-1: Test `setup_installs_a_valid_project_without_artifacts` in [setup tests](../../tests/setup.rs)
-- AC-2: Test `setup_does_not_overwrite_existing_files` in [setup tests](../../tests/setup.rs)
-- AC-3: Unverified: known failure. Setup stops whenever the file exists, even after the guidance has been merged.
-- AC-4: Unverified: no trial with an AI collaborator has been recorded.
+- AC-2: Test `setup_adds_to_existing_instructions` in [setup tests](../../tests/setup.rs)
+- AC-3: Test `repeating_setup_changes_nothing` in [setup tests](../../tests/setup.rs)
+- AC-4: Test `setup_upgrades_earlier_versions` in [setup tests](../../tests/setup.rs)
+- AC-5: Test `upgrade_keeps_local_changes` in [setup tests](../../tests/setup.rs)
+- AC-6: Test `setup_refuses_to_write_outside_the_project` in [setup tests](../../tests/setup.rs)
+- AC-7: Test `setup_installs_a_valid_project_without_artifacts` in [setup tests](../../tests/setup.rs)

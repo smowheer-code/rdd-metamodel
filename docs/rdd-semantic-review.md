@@ -2,7 +2,7 @@
 
 ## Scope and method
 
-Reviewed the repository's goals and requirements, the tutorial, structural checker, CLI tests, and the RDD semantic-review skill. The review followed the repository's [semantic-review procedure](../.github/skills/rdd-semantic-check/SKILL.md) and compared artifact intent with implementation and supporting evidence.
+Reviewed the repository's goals and requirements, the tutorial, structural checker, CLI tests, and the RDD semantic-review skill. The review followed the repository's [semantic-review procedure](../.claude/skills/rdd-semantic-check/SKILL.md) and compared artifact intent with implementation and supporting evidence.
 
 ## Findings and disposition
 

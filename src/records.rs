@@ -10,26 +10,26 @@ use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use crate::{Artifact, ArtifactKind, Diagnostic, MarkdownLink, read_text};
 
-const STATUS: &str = "Status";
+pub(crate) const STATUS: &str = "Status";
 const CRITERIA: &str = "Acceptance criteria";
-const QUESTIONS: &str = "Open questions";
-const VERIFICATION: &str = "Verification";
+pub(crate) const QUESTIONS: &str = "Open questions";
+pub(crate) const VERIFICATION: &str = "Verification";
 
 /// A second-level section. Code blocks and HTML comments are left out of its text.
-struct Section {
-    title: String,
+pub(crate) struct Section {
+    pub(crate) title: String,
     line: usize,
     range: Range<usize>,
-    text: String,
-    items: Vec<Item>,
+    pub(crate) text: String,
+    pub(crate) items: Vec<Item>,
 }
 
 /// A top-level list item, including any nested content.
 #[derive(Default)]
-struct Item {
+pub(crate) struct Item {
     line: usize,
     range: Range<usize>,
-    text: String,
+    pub(crate) text: String,
     code: Vec<String>,
 }
 
@@ -398,7 +398,7 @@ impl<'a> Checker<'a> {
     }
 }
 
-fn parse_sections(contents: &str) -> Vec<Section> {
+pub(crate) fn parse_sections(contents: &str) -> Vec<Section> {
     let mut sections: Vec<Section> = Vec::new();
     let mut heading: Option<(usize, String)> = None;
     let mut in_section = false;
@@ -489,7 +489,7 @@ fn line_number(contents: &str, offset: usize) -> usize {
 }
 
 /// Splits `AC-1: text` into its ID and trimmed text.
-fn split_criterion(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_criterion(text: &str) -> Option<(&str, &str)> {
     let (id, rest) = text.trim().split_once(':')?;
     let number = id.strip_prefix("AC-")?;
     let is_valid = !number.is_empty()

@@ -244,7 +244,7 @@ For an AI-assisted semantic review, provide the scope and ask for evidence-based
 
 Review the findings against the actual project. Correct valid gaps, add missing evidence, or document a decision where needed. Do not ask an AI reviewer to return only “approved”: useful review explains what was checked and what remains uncertain.
 
-In this repository, the [RDD semantic check skill](../.github/skills/rdd-semantic-check/SKILL.md) is an example of a repository-aware review aid. It complements structural checks rather than replacing them.
+In this repository, the [RDD semantic check skill](../.claude/skills/rdd-semantic-check/SKILL.md) is an example of a repository-aware review aid. It complements structural checks rather than replacing them.
 
 **Checkpoint:** Have you checked both that the artifact structure is sound and that the meaning and implementation align? Are limitations and unresolved questions visible?
 
